@@ -131,6 +131,12 @@ for page in PAGES:
             if (href == sandbox_canonical and
                 f'<link rel="canonical" href="{sandbox_canonical}">' in html):
                 continue
+        # Reviewed privacy links are navigation only, not scripts or remote assets.
+        if (page.name in ("index.html", "contact.html")
+            and href in ("https://ai.google.dev/gemini-api/terms", "https://www.tavily.com/privacy")
+            and match.group(0) == f'href="{href}"'
+            and f'<a href="{href}" rel="noreferrer">' in html):
+            continue
         if href.startswith(("#", "mailto:", "tel:", "data:")):
             continue
         parsed = urlsplit(href)

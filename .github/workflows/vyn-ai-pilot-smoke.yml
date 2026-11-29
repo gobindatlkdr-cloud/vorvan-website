@@ -1,0 +1,38 @@
+name: Vyn AI pilot smoke test
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/vyn-ai-pilot/**'
+      - '.github/workflows/vyn-ai-pilot-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check pilot backend
+        run: deno check backend/vyn-ai-pilot/index.ts
+      - name: One synthetic public information query (one capped free pilot turn)
+        run: |
+          python3 - <<'PY'
+          import json, re, urllib.request
+          from pathlib import Path
+          endpoint = "https://kukfpsqujlutlgwndplh.supabase.co/functions/v1/vyn-ai-pilot"
+          pub = re.search(r'const PUB="(sb_publishable_[^"]+)"', Path("assets/customer-portal.js").read_text()).group(1)
+          with urllib.request.urlopen(endpoint, timeout=15) as r:
+              assert json.load(r)["configured"] is True, "API secrets not configured"
+          body = json.dumps({"question":"এডুকেশন লোনের সাধারণ ডকুমেন্টের তালিকা কী?","consent":True}).encode()
+          req=urllib.request.Request(endpoint, data=body, headers={"Origin":"https://vorvan.co.in","apikey":pub,"Content-Type":"application/json"})
+          with urllib.request.urlopen(req, timeout=85) as r:
+              result=json.load(r)
+          assert result.get("language")=="bn", "Bengali language detection failed"
+          assert isinstance(result.get("reply"),str) and len(result["reply"])>20, "No generated reply"
+          assert len(result.get("sources",[]))>0, "No search results"
+          print("PASS: configured backend, Bengali language detection, generated response and Tavily search.")
+          print("Gemini speech audio available:", bool(result.get("audio")))
+          PY

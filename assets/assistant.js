@@ -390,3 +390,116 @@ window.addEventListener("pagehide",()=>{active=false;stop()});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&active)endCall()});
 if(synth){try{synth.getVoices()}catch{}}
 })();
+
+
+/* Opt-in Vyn generative voice pilot; isolated from the existing FAQ voice guide. */
+(()=>{
+"use strict";
+const root=document.querySelector("[data-vyn-ai-pilot]");if(!root)return;
+const $=s=>root.querySelector(s);
+const consent=$("[data-ai-consent]"),start=$("[data-ai-start]"),end=$("[data-ai-end]"),status=$("[data-ai-status]"),reply=$("[data-ai-reply]"),sources=$("[data-ai-sources]"),panel=$("[data-ai-panel]"),question=$("[data-ai-question]"),send=$("[data-ai-send]");
+const endpoint="https://kukfpsqujlutlgwndplh.supabase.co/functions/v1/vyn-ai-pilot",publishable="sb_publishable_6KyGNqt8CGNlE8vCBdtalA_Ayhfo-Rj";
+const locales={en:{listen:"Listening… Speak in English, Hindi or Bengali.",think:"Vyn is checking information…",speak:"Vyn is speaking…",stop:"Call ended.",quota:"Free pilot quota reached. Please try again later.",error:"AI service unavailable. Use the existing FAQ guide or try again.",permission:"Microphone unavailable. You can type a general question instead.",private:"Do not share private information.",noSpeech:"No speech detected. Start a new call."},bn:{listen:"শুনছি… বাংলা, হিন্দি বা ইংরেজিতে বলুন।",think:"Vyn তথ্য যাচাই করছে…",speak:"Vyn উত্তর দিচ্ছে…",stop:"কল শেষ।",quota:"ফ্রি AI ব্যবহারের সীমা শেষ। পরে চেষ্টা করুন।",error:"AI পরিষেবা এখন পাওয়া যাচ্ছে না। FAQ গাইড ব্যবহার করুন।",permission:"মাইক্রোফোন চালু হয়নি। সাধারণ প্রশ্ন লিখতে পারেন।",private:"ব্যক্তিগত তথ্য দেবেন না।",noSpeech:"কথা শোনা যায়নি। নতুন কল শুরু করুন।"},hi:{listen:"सुन रही हूँ… हिंदी, अंग्रेज़ी या बांग्ला में बोलें।",think:"Vyn जानकारी जाँच रही है…",speak:"Vyn जवाब दे रही है…",stop:"कॉल समाप्त।",quota:"मुफ़्त AI सीमा पूरी हुई। बाद में कोशिश करें।",error:"AI सेवा उपलब्ध नहीं है। FAQ गाइड इस्तेमाल करें।",permission:"माइक्रोफ़ोन उपलब्ध नहीं है। सामान्य सवाल लिखें।",private:"निजी जानकारी न दें।",noSpeech:"आवाज़ नहीं मिली। नई कॉल शुरू करें।"}};
+let lang=(navigator.language||"en").slice(0,2);if(!locales[lang])lang="en";
+const l=()=>locales[lang];
+let token=0,mode="off",ctx=null,stream=null,processor=null,inputNode=null,player=null,controller=null,timeout=null,context="",turns=0,spoken=false,elapsed=0,quiet=0,voiceMs=0,frames=[],pre=[],speechWatch=null;
+const sensitive=s=>/[\p{Nd}][\s-]*(?:[\p{Nd}][\s-]*){3,}|@|\b[A-Z]{5}\d{4}[A-Z]\b/iu.test(s.normalize("NFKC"));
+function setTracks(on){if(stream)for(const track of stream.getAudioTracks())track.enabled=on}
+function cancelTimer(){if(timeout!==null){clearTimeout(timeout);timeout=null}if(speechWatch!==null){clearTimeout(speechWatch);speechWatch=null}}
+function stop(message=l().stop){
+ ++token;mode="off";cancelTimer();controller?.abort();controller=null;
+ if(player){try{player.stop()}catch{}player=null}
+ if(window.speechSynthesis)window.speechSynthesis.cancel();
+ if(processor){processor.onaudioprocess=null;try{processor.disconnect()}catch{}processor=null}
+ if(inputNode){try{inputNode.disconnect()}catch{}inputNode=null}
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+ if(ctx){ctx.close().catch(()=>{});ctx=null}
+ frames=[];pre=[];context="";turns=0;question.value="";start.disabled=!consent.checked;end.disabled=true;send.disabled=!consent.checked;status.textContent=message;
+}
+function listen(){
+ if(!stream||!ctx||!consent.checked)return;
+ if(turns>=6){stop(l().quota);return}
+ mode="listen";frames=[];pre=[];spoken=false;elapsed=0;quiet=0;voiceMs=0;setTracks(true);status.textContent=l().listen;send.disabled=false;
+}
+function wavBase64(samples,rate){
+ const size=samples.reduce((a,b)=>a+b.length,0),n=Math.floor(size*16000/rate),raw=new Float32Array(size);let off=0;for(const b of samples){raw.set(b,off);off+=b.length}
+ const buffer=new ArrayBuffer(44+n*2),dv=new DataView(buffer);const str=(i,s)=>{for(let j=0;j<s.length;j++)dv.setUint8(i+j,s.charCodeAt(j))};
+ str(0,"RIFF");dv.setUint32(4,36+n*2,true);str(8,"WAVE");str(12,"fmt ");dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);dv.setUint32(24,16000,true);dv.setUint32(28,32000,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);str(36,"data");dv.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++){const p=i*rate/16000,a=Math.floor(p),v=Math.max(-1,Math.min(1,raw[a]*(1-(p-a))+(raw[Math.min(a+1,size-1)]||0)*(p-a)));dv.setInt16(44+i*2,v<0?v*32768:v*32767,true)}
+ const bytes=new Uint8Array(buffer);let text="";for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(text);
+}
+function after(t){
+ if(t!==token||mode==="off")return;cancelTimer();player=null;
+ if(stream){mode="waiting";timeout=setTimeout(()=>{if(t===token)listen()},500)}
+ else{mode="text";status.textContent=l().stop;send.disabled=!consent.checked}
+}
+async function speak(data,t){
+ if(t!==token)return;mode="speaking";setTracks(false);status.textContent=l().speak;
+ if(data.audio&&ctx){
+  try{
+   const raw=atob(data.audio),count=Math.floor(raw.length/2),buffer=ctx.createBuffer(1,count,24000),samples=buffer.getChannelData(0);
+   for(let i=0;i<count;i++){let value=raw.charCodeAt(i*2)|(raw.charCodeAt(i*2+1)<<8);if(value>=32768)value-=65536;samples[i]=value/32768}
+   player=ctx.createBufferSource();player.buffer=buffer;player.connect(ctx.destination);player.onended=()=>after(t);await ctx.resume();if(t!==token)return;player.start();speechWatch=setTimeout(()=>after(t),Math.min(60000,buffer.duration*1000+1000));return;
+  }catch{/* fallback */}
+ }
+ if(window.speechSynthesis&&window.SpeechSynthesisUtterance){
+  const voice=window.speechSynthesis.getVoices().find(v=>v.lang.toLowerCase().startsWith(lang));
+  if(voice){const u=new SpeechSynthesisUtterance(data.reply);u.lang=voice.lang;u.voice=voice;u.onend=()=>after(t);u.onerror=()=>after(t);window.speechSynthesis.speak(u);speechWatch=setTimeout(()=>{window.speechSynthesis.cancel();after(t)},45000);return}
+ }
+ after(t);
+}
+async function ask(payload){
+ if(!consent.checked||mode==="thinking"||mode==="speaking")return;
+ if(turns>=6){stop(l().quota);return}
+ const t=token;mode="thinking";setTracks(false);frames=[];pre=[];send.disabled=true;status.textContent=l().think;reply.textContent="";sources.replaceChildren();
+ controller=new AbortController();timeout=setTimeout(()=>controller?.abort(),70000);turns++;
+ try{
+  const response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json",apikey:publishable},credentials:"omit",cache:"no-store",body:JSON.stringify({...payload,context,consent:true}),signal:controller.signal});
+  const data=await response.json();if(t!==token)return;cancelTimer();
+  if(!response.ok){if(data.error==="no_speech"&&stream){listen();return}if(data.error==="private_information"){status.textContent=l().private;after(t);return}stop(data.error==="quota"?l().quota:l().error);return}
+  if(typeof data.reply!=="string")throw Error("invalid");
+  lang=locales[data.language]?data.language:lang;context=typeof data.context==="string"?data.context:"";reply.textContent=data.reply;
+  if(Array.isArray(data.sources))for(const source of data.sources.slice(0,4)){try{const u=new URL(source.url);if(u.protocol!=="https:")continue;const a=document.createElement("a");a.href=u.href;a.target="_blank";a.rel="noopener noreferrer";a.textContent=String(source.title||u.hostname);const item=document.createElement("li");item.append(a);sources.append(item)}catch{}}
+  await speak(data,t);
+ }catch{if(t===token)stop(l().error)}finally{if(t===token)controller=null}
+}
+function capture(e){
+ const output=e.outputBuffer.getChannelData(0);output.fill(0);
+ if(mode!=="listen")return;
+ const values=e.inputBuffer.getChannelData(0),sample=new Float32Array(values),ms=sample.length/ctx.sampleRate*1000;
+ let sum=0;for(const x of sample)sum+=x*x;const loud=Math.sqrt(sum/sample.length)>0.012;
+ elapsed+=ms;
+ if(!spoken){
+  pre.push(sample);while(pre.length>Math.ceil(350/ms))pre.shift();
+  voiceMs=loud?voiceMs+ms:Math.max(0,voiceMs-ms);
+  if(voiceMs>=120){spoken=true;frames=pre.slice();pre=[];elapsed=0;quiet=0}
+  else if(elapsed>18000)stop(l().noSpeech);
+  return
+ }
+ frames.push(sample);quiet=loud?0:quiet+ms;
+ if((elapsed>=350&&quiet>1000)||elapsed>=10000){const audio=wavBase64(frames,ctx.sampleRate);ask({audio})}
+}
+start.addEventListener("click",async()=>{
+ if(!consent.checked||mode!=="off")return;
+ const t=++token;panel.hidden=false;start.disabled=true;end.disabled=false;send.disabled=true;mode="starting";context="";turns=0;reply.textContent="";sources.replaceChildren();
+ try{
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio||!navigator.mediaDevices?.getUserMedia)throw Error("microphone");
+  ctx=new Audio();await ctx.resume();const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+  if(t!==token){media.getTracks().forEach(track=>track.stop());return}
+  stream=media;inputNode=ctx.createMediaStreamSource(stream);processor=ctx.createScriptProcessor(2048,1,1);processor.onaudioprocess=capture;inputNode.connect(processor);processor.connect(ctx.destination);listen();
+ }catch{if(t===token){stop(l().permission);panel.hidden=false}}
+});
+send.addEventListener("click",()=>{
+ if(!consent.checked||mode==="thinking"||mode==="speaking"||mode==="starting")return;
+ const value=question.value.trim();if(!value)return;
+ if(sensitive(value)){status.textContent=l().private;question.value="";return}
+ if(mode==="off"){++token;mode="text";turns=0;context="";end.disabled=false;start.disabled=true}
+ question.value="";panel.hidden=false;ask({question:value});
+});
+end.addEventListener("click",()=>stop());
+consent.addEventListener("change",()=>{if(!consent.checked)stop();else if(mode==="off"){start.disabled=false;send.disabled=false;panel.hidden=false}});
+window.addEventListener("pagehide",()=>stop());
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&mode!=="off")stop()});
+start.disabled=true;send.disabled=true;end.disabled=true;
+})();
