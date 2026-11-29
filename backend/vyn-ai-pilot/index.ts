@@ -50,7 +50,7 @@ Deno.serve(async(req:Request)=>{
   if(first.safe!==true||sensitive(q))return out({reply:warnings[lang],language:lang,sources:[],context:"",audio:null});
   if(!q)return out({error:"no_speech"},422);
   const result=await post("https://api.tavily.com/search",{Authorization:"Bearer "+env("TAVILY_API_KEY")},{query:(previous?previous+" "+q:q).slice(0,400),search_depth:"basic",auto_parameters:false,max_results:4,include_answer:false,include_raw_content:false},12000);
-  const sources=(Array.isArray(result.results)?result.results:[]).slice(0,4).flatMap((x:{url?:string,title?:string,content?:string})=>{
+  const sources: {url:string;title:string;content:string}[]=(Array.isArray(result.results)?result.results:[]).slice(0,4).flatMap((x:{url?:string,title?:string,content?:string})=>{
    try{const u=new URL(x.url||"");if(u.protocol!=="https:")return [];return [{url:u.href,title:String(x.title||u.hostname).slice(0,150),content:String(x.content||"").slice(0,1000)}]}catch{return []}
   });
   const answer=await gem([{text:JSON.stringify({question:q,language:lang,previous_public_question:previous,sources})}],
