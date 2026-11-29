@@ -230,7 +230,7 @@ const Recognizer=window.SpeechRecognition||window.webkitSpeechRecognition;
 const synth=window.speechSynthesis;
 const locales={
  "bn-IN":{
- ready:"আপনার প্রশ্ন বলুন।",listening:"শুনছি…",speaking:"Vyn উত্তর দিচ্ছে…",next:"আবার কথা বলতে Speak again চাপুন।",
+ ready:"আপনার প্রশ্ন বলুন।",listening:"শুনছি…",speaking:"Vyn উত্তর দিচ্ছে…",next:"পরের প্রশ্নের জন্য মাইক্রোফোন চালু হচ্ছে…",
  unavailable:"এই ব্রাউজারে মাইক্রোফোন বা স্পিচ রিকগনিশন কাজ করছে না। লিখিত চ্যাট বা ইমেইল ব্যবহার করুন।",
  error:"ভয়েস শোনা যায়নি। মাইক্রোফোনের অনুমতি পরীক্ষা করে আবার চেষ্টা করুন।",
  silent:"এই ডিভাইসে বাংলা ভয়েস পাওয়া যায়নি। নিচে উত্তর পড়ুন।",
@@ -247,7 +247,7 @@ const locales={
  unknown:"দুঃখিত, এই প্রশ্নের উত্তর আমার সাধারণ তথ্যভাণ্ডারে নেই। Contact পেজ থেকে সাপোর্ট টিমকে ইমেইল করুন।"
  }},
  "hi-IN":{
- ready:"अपना सवाल बोलें।",listening:"सुन रही हूँ…",speaking:"Vyn जवाब दे रही है…",next:"फिर बोलने के लिए Speak again दबाएँ।",
+ ready:"अपना सवाल बोलें।",listening:"सुन रही हूँ…",speaking:"Vyn जवाब दे रही है…",next:"अगले सवाल के लिए माइक्रोफ़ोन शुरू हो रहा है…",
  unavailable:"इस ब्राउज़र में आवाज़ पहचान उपलब्ध नहीं है। लिखित चैट या ईमेल का उपयोग करें।",
  error:"आवाज़ नहीं सुनी गई। माइक्रोफ़ोन अनुमति जाँचें और फिर कोशिश करें।",
  silent:"इस डिवाइस पर हिंदी आवाज़ उपलब्ध नहीं है। नीचे जवाब पढ़ें।",
@@ -264,7 +264,7 @@ const locales={
  unknown:"माफ़ कीजिए, इस सवाल का जवाब मेरे सामान्य जानकारी संग्रह में नहीं है। Contact पेज से सहायता टीम को ईमेल करें।"
  }},
  "en-IN":{
- ready:"Please ask your question.",listening:"Listening…",speaking:"Vyn is speaking…",next:"Select Speak again to ask another question.",
+ ready:"Please ask your question.",listening:"Listening…",speaking:"Vyn is speaking…",next:"Getting ready for your next question…",
  unavailable:"Speech recognition is unavailable in this browser. Use written chat or email support.",
  error:"Speech could not be recognised. Check microphone permission and try again.",
  silent:"No matching voice is available on this device. Read the reply below.",
@@ -284,7 +284,8 @@ const locales={
 const initial=(navigator.language||"en").slice(0,2);
 language.value=initial==="bn"?"bn-IN":initial==="hi"?"hi-IN":"en-IN";
 const local=()=>locales[language.value]||locales["en-IN"];
-let active=false,recognition=null,epoch=0,timer=null;
+let active=false,recognition=null,epoch=0,timer=null,idle=0;
+const MAX_IDLE_RETRIES=3;
 function answer(message){
  const t=message.normalize("NFKC").toLowerCase();
  const l=local();
@@ -310,50 +311,81 @@ function stop(){
  if(synth){try{synth.cancel()}catch{}}
  again.disabled=false;
 }
+
+function restart(token,delay=450,notice=local().next){
+ if(!active||token!==epoch)return;
+ clear();status.textContent=notice;again.disabled=true;
+ timer=setTimeout(()=>{if(active&&token===epoch)listen()},delay);
+}
+function pause(token){
+ if(!active||token!==epoch)return;
+ stop();status.textContent=local().error;again.disabled=false;
+}
+function silence(token){
+ if(!active||token!==epoch)return;
+ if(++idle>MAX_IDLE_RETRIES){pause(token);return}
+ restart(token,650,local().ready);
+}
 function say(text,token){
  if(!active||token!==epoch)return;
  reply.textContent=text;
  const l=local();
- if(!synth||!window.SpeechSynthesisUtterance){status.textContent=l.silent;again.disabled=false;return}
+ if(!synth||!window.SpeechSynthesisUtterance){restart(token,2500,l.silent);return}
  const voices=synth.getVoices();
  const voice=voices.find(v=>v.lang.toLowerCase()===language.value.toLowerCase())||voices.find(v=>v.lang.slice(0,2).toLowerCase()===language.value.slice(0,2));
- if(!voice){status.textContent=l.silent;again.disabled=false;return}
+ if(!voice){restart(token,2500,l.silent);return}
  const u=new window.SpeechSynthesisUtterance(text);u.lang=language.value;u.voice=voice;
- const done=()=>{if(active&&token===epoch){clear();status.textContent=l.next;again.disabled=false}};
- u.onend=done;u.onerror=()=>{if(active&&token===epoch){clear();status.textContent=l.silent;again.disabled=false}};
+ let finished=false;
+ const done=(failed=false)=>{
+  if(finished||!active||token!==epoch)return;
+  finished=true;restart(token,failed?2500:450,failed?l.silent:l.next);
+ };
+ u.onend=()=>done();u.onerror=()=>done(true);
  status.textContent=l.speaking;
- timer=setTimeout(()=>{if(active&&token===epoch){synth.cancel();done()}},45000);
- try{synth.speak(u)}catch{clear();status.textContent=l.silent;again.disabled=false}
+ timer=setTimeout(()=>{if(active&&token===epoch){done(true);try{synth.cancel()}catch{}}},45000);
+ try{synth.speak(u)}catch{done(true)}
 }
 function listen(){
  stop();const token=epoch;const l=local();
- reply.textContent="";
  if(!Recognizer){status.textContent=l.unavailable;again.disabled=true;return}
  let r;
  try{
  r=new Recognizer();recognition=r;r.lang=language.value;r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
- }catch{status.textContent=l.unavailable;return}
+ }catch{pause(token);return}
  again.disabled=true;status.textContent=l.ready;
- let got=false,failed=false;
- r.onstart=()=>{if(active&&token===epoch)status.textContent=l.listening};
- r.onresult=e=>{
- if(!active||token!==epoch||got||failed)return;
- const message=e.results?.[0]?.[0]?.transcript;
- if(typeof message!=="string"||!message.trim())return;
- got=true;clear();recognition=null;
- try{r.stop()}catch{}
- say(answer(message),token);
+ let pending=null,settled=false;
+ const valid=()=>active&&token===epoch&&!settled;
+ const finish=()=>{
+  if(!valid())return;
+  settled=true;clear();recognition=null;
+  if(pending!==null){idle=0;say(pending,token)}
+  else silence(token);
  };
- r.onerror=()=>{if(!active||token!==epoch||got||failed)return;failed=true;clear();status.textContent=l.error;again.disabled=false};
- r.onend=()=>{if(!active||token!==epoch||got||failed)return;clear();recognition=null;status.textContent=l.error;again.disabled=false};
- timer=setTimeout(()=>{if(active&&token===epoch&&!got){stop();status.textContent=l.error}},20000);
- try{r.start()}catch{stop();status.textContent=l.error}
+ r.onstart=()=>{if(valid())status.textContent=l.listening};
+ r.onresult=e=>{
+  if(!valid()||pending!==null)return;
+  const message=e.results?.[0]?.[0]?.transcript;
+  if(typeof message!=="string"||!message.trim())return;
+  pending=answer(message);clear();
+  // Wait for capture to finish before playing audio, avoiding self-recognition.
+  timer=setTimeout(()=>{if(valid()){try{r.abort()}catch{}finish()}},1200);
+  try{r.stop()}catch{try{r.abort()}catch{}finish()}
+ };
+ r.onerror=e=>{
+  if(!valid())return;
+  if(pending!==null){finish();return}
+  if(e.error==="no-speech"){finish();return}
+  settled=true;pause(token);
+ };
+ r.onend=finish;
+ timer=setTimeout(()=>{if(valid()){try{r.abort()}catch{}finish()}},20000);
+ try{r.start()}catch{settled=true;pause(token)}
 }
-function endCall(){active=false;stop();panel.hidden=true;call.disabled=false;reply.textContent="";status.textContent="";call.focus()}
-call.addEventListener("click",()=>{active=true;panel.hidden=false;call.disabled=true;listen();end.focus()});
-again.addEventListener("click",()=>{if(active)listen()});
+function endCall(){active=false;idle=0;stop();panel.hidden=true;call.disabled=false;reply.textContent="";status.textContent="";call.focus()}
+call.addEventListener("click",()=>{active=true;idle=0;reply.textContent="";panel.hidden=false;call.disabled=true;listen();end.focus()});
+again.addEventListener("click",()=>{if(active){idle=0;listen()}});
 end.addEventListener("click",endCall);
-language.addEventListener("change",()=>{if(active){stop();reply.textContent="";status.textContent=local().ready}});
+language.addEventListener("change",()=>{if(active){idle=0;reply.textContent="";listen()}});
 window.addEventListener("pagehide",()=>{active=false;stop()});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&active)endCall()});
 if(synth){try{synth.getVoices()}catch{}}
