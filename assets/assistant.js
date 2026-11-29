@@ -214,3 +214,147 @@ if(quick&&quickButton){
 }
 controls(false);
 })();
+
+
+/* Vyn voice support — fixed public FAQs, browser speech only; no paid API,
+ * no transcript upload/storage by VORVAN and no account-specific advice. */
+(()=>{
+"use strict";
+const root=document.querySelector("[data-vyn-voice]");
+if(!root)return;
+const find=s=>root.querySelector(s);
+const language=find("[data-voice-lang]"),call=find("[data-voice-call]");
+const panel=find("[data-voice-panel]"),status=find("[data-voice-status]");
+const reply=find("[data-voice-reply]"),again=find("[data-voice-again]"),end=find("[data-voice-end]");
+const Recognizer=window.SpeechRecognition||window.webkitSpeechRecognition;
+const synth=window.speechSynthesis;
+const locales={
+ "bn-IN":{
+ ready:"আপনার প্রশ্ন বলুন।",listening:"শুনছি…",speaking:"Vyn উত্তর দিচ্ছে…",next:"আবার কথা বলতে Speak again চাপুন।",
+ unavailable:"এই ব্রাউজারে মাইক্রোফোন বা স্পিচ রিকগনিশন কাজ করছে না। লিখিত চ্যাট বা ইমেইল ব্যবহার করুন।",
+ error:"ভয়েস শোনা যায়নি। মাইক্রোফোনের অনুমতি পরীক্ষা করে আবার চেষ্টা করুন।",
+ silent:"এই ডিভাইসে বাংলা ভয়েস পাওয়া যায়নি। নিচে উত্তর পড়ুন।",
+ privacy:"অনুগ্রহ করে ব্যক্তিগত তথ্য বলবেন না। সাধারণ প্রশ্ন করুন।",
+ answers:{
+ credit:"CIBIL স্কোর হল ঋণ পরিশোধের ইতিহাসের একটি সূচক। VORVAN এখন শিক্ষামূলক তথ্য দেয়, আসল ক্রেডিট রিপোর্ট বা স্কোর দেয় না।",
+ education:"এডুকেশন লোন পড়াশোনার খরচ মেটাতে সাহায্য করতে পারে। VORVAN-এ এখন শুধু সাধারণ তথ্য পাওয়া যায়, ঋণের আবেদন বা অনুমোদন চালু নেই।",
+ loan:"ব্যক্তিগত, ব্যবসায়িক ও শিক্ষা ঋণ সম্পর্কে সাধারণ তথ্য আমাদের ওয়েবসাইটে আছে। VORVAN ঋণদাতা নয়; আবেদন, সুদের অফার ও অনুমোদন চালু নেই।",
+ login:"অ্যাপ্লিক্যান্ট লগইনের SMS OTP ব্যবস্থা এখনো চালু নয়। কোনো OTP বা ব্যক্তিগত তথ্য এখানে বলবেন না।",
+ partner:"ব্যাংক ও এনবিএফসি পার্টনারশিপের জন্য ওয়েবসাইটের Partner With Us পেজ দেখুন। কোনো সক্রিয় ঋণদাতা সংযোগের দাবি করা হচ্ছে না।",
+ support:"ওয়েবসাইটের সহায়তা বা অভিযোগের জন্য Contact পেজের সাপোর্ট ইমেইল ব্যবহার করুন। এখানে কোনো অভিযোগ নথিভুক্ত করা হয় না।",
+ company:"VORVAN একটি নিবন্ধিত কোম্পানি, ডিজিটাল ক্রেডিট তথ্য প্রযুক্তি নিয়ে কাজ করছে। এটি ব্যাংক বা ঋণদাতা নয়।",
+ hello:"নমস্কার, আমি Vyn। ক্রেডিট স্কোর, লোনের সাধারণ তথ্য, লগইন বা সাপোর্ট সম্পর্কে প্রশ্ন করুন।",
+ unknown:"দুঃখিত, এই প্রশ্নের উত্তর আমার সাধারণ তথ্যভাণ্ডারে নেই। Contact পেজ থেকে সাপোর্ট টিমকে ইমেইল করুন।"
+ }},
+ "hi-IN":{
+ ready:"अपना सवाल बोलें।",listening:"सुन रही हूँ…",speaking:"Vyn जवाब दे रही है…",next:"फिर बोलने के लिए Speak again दबाएँ।",
+ unavailable:"इस ब्राउज़र में आवाज़ पहचान उपलब्ध नहीं है। लिखित चैट या ईमेल का उपयोग करें।",
+ error:"आवाज़ नहीं सुनी गई। माइक्रोफ़ोन अनुमति जाँचें और फिर कोशिश करें।",
+ silent:"इस डिवाइस पर हिंदी आवाज़ उपलब्ध नहीं है। नीचे जवाब पढ़ें।",
+ privacy:"कृपया निजी जानकारी न बोलें। केवल सामान्य सवाल पूछें।",
+ answers:{
+ credit:"CIBIL स्कोर ऋण चुकाने के इतिहास का संकेत है। VORVAN अभी केवल शैक्षिक जानकारी देता है, वास्तविक क्रेडिट रिपोर्ट या स्कोर नहीं।",
+ education:"शिक्षा ऋण पढ़ाई का खर्च पूरा करने में मदद कर सकता है। VORVAN पर अभी केवल सामान्य जानकारी है, ऋण आवेदन या स्वीकृति चालू नहीं है।",
+ loan:"व्यक्तिगत, व्यवसाय और शिक्षा ऋण की सामान्य जानकारी वेबसाइट पर है। VORVAN ऋणदाता नहीं है; ऋण आवेदन, ब्याज ऑफर और स्वीकृति चालू नहीं हैं।",
+ login:"आवेदक लॉगिन की SMS OTP सुविधा अभी सक्रिय नहीं है। यहाँ OTP या निजी जानकारी न बोलें।",
+ partner:"बैंक और एनबीएफसी साझेदारी के लिए Partner With Us पेज देखें। किसी सक्रिय ऋणदाता कनेक्शन का दावा नहीं किया जाता है।",
+ support:"वेबसाइट सहायता या शिकायत के लिए Contact पेज पर सहायता ईमेल का उपयोग करें। यहाँ शिकायत दर्ज नहीं होती।",
+ company:"VORVAN एक पंजीकृत कंपनी है जो डिजिटल क्रेडिट सूचना तकनीक विकसित कर रही है। यह बैंक या ऋणदाता नहीं है।",
+ hello:"नमस्कार, मैं Vyn हूँ। क्रेडिट स्कोर, ऋण की सामान्य जानकारी, लॉगिन या सहायता के बारे में पूछें।",
+ unknown:"माफ़ कीजिए, इस सवाल का जवाब मेरे सामान्य जानकारी संग्रह में नहीं है। Contact पेज से सहायता टीम को ईमेल करें।"
+ }},
+ "en-IN":{
+ ready:"Please ask your question.",listening:"Listening…",speaking:"Vyn is speaking…",next:"Select Speak again to ask another question.",
+ unavailable:"Speech recognition is unavailable in this browser. Use written chat or email support.",
+ error:"Speech could not be recognised. Check microphone permission and try again.",
+ silent:"No matching voice is available on this device. Read the reply below.",
+ privacy:"Please do not speak personal details. Ask a general question only.",
+ answers:{
+ credit:"A CIBIL score is an indicator of credit repayment history. VORVAN currently offers educational information, not actual credit reports or scores.",
+ education:"Education loans can help fund studies. VORVAN currently provides general information only. Loan applications and approvals are not live.",
+ loan:"General information about personal, business and education loans is on our website. VORVAN is not a lender. Applications, rate offers and approvals are not live.",
+ login:"Applicant login SMS OTP activation is pending. Please do not share your OTP or personal details here.",
+ partner:"For bank and NBFC partnership discussions, visit Partner With Us. No active lender connectivity is claimed.",
+ support:"For website assistance or complaints, use the support email on the Contact page. This voice guide does not register complaints.",
+ company:"VORVAN is a registered company developing digital credit information technology. It is not a bank or lender.",
+ hello:"Hello, I am Vyn. Ask me about credit scores, general loan information, login or support.",
+ unknown:"Sorry, that question is outside my public FAQ guide. Please email the support team from the Contact page."
+ }}
+};
+const initial=(navigator.language||"en").slice(0,2);
+language.value=initial==="bn"?"bn-IN":initial==="hi"?"hi-IN":"en-IN";
+const local=()=>locales[language.value]||locales["en-IN"];
+let active=false,recognition=null,epoch=0,timer=null;
+function answer(message){
+ const t=message.normalize("NFKC").toLowerCase();
+ const l=local();
+ if(/[\p{Nd}][\s-]*(?:[\p{Nd}][\s-]*){3,}|@|\b[a-z]{5}\d{4}[a-z]\b/u.test(t)||t.length>240)return l.privacy;
+ const rules=[
+ ["education",/education|student loan|study loan|এডুকেশন|শিক্ষা|পড়াশোনা|पढ़ाई|शिक्षा|एजुकेशन/u],
+ ["credit",/cibil|credit score|credit report|সিবিল|ক্রেডিট|স্কোর|सिबिल|क्रेडिट|स्कोर/u],
+ ["login",/login|log in|otp|লগইন|ওটিপি|लॉगिन|ओटीपी/u],
+ ["partner",/partner|nbfc|lsp|api|পার্টনার|এনবিএফসি|এপিআই|पार्टनर|साझेदारी|एनबीएफसी|एपीआई/u],
+ ["support",/support|complaint|help|contact|email|সাপোর্ট|অভিযোগ|সাহায্য|যোগাযোগ|ইমেল|सहायता|शिकायत|संपर्क|ईमेल/u],
+ ["loan",/loan|interest|ঋণ|লোন|সুদ|लोन|ऋण|ब्याज/u],
+ ["company",/company|vorvan|কোম্পানি|ভোরভান|ভরভান|कंपनी|वोरवन/u],
+ ["hello",/hello|hi\b|namaste|হ্যালো|নমস্কার|नमस्ते|हेलो/u]];
+ return l.answers[(rules.find(([,re])=>re.test(t))||["unknown"])[0]];
+}
+function clear(){
+ if(timer!==null){clearTimeout(timer);timer=null}
+}
+function stop(){
+ ++epoch;clear();
+ const old=recognition;recognition=null;
+ if(old){try{old.abort()}catch{}}
+ if(synth){try{synth.cancel()}catch{}}
+ again.disabled=false;
+}
+function say(text,token){
+ if(!active||token!==epoch)return;
+ reply.textContent=text;
+ const l=local();
+ if(!synth||!window.SpeechSynthesisUtterance){status.textContent=l.silent;again.disabled=false;return}
+ const voices=synth.getVoices();
+ const voice=voices.find(v=>v.lang.toLowerCase()===language.value.toLowerCase())||voices.find(v=>v.lang.slice(0,2).toLowerCase()===language.value.slice(0,2));
+ if(!voice){status.textContent=l.silent;again.disabled=false;return}
+ const u=new window.SpeechSynthesisUtterance(text);u.lang=language.value;u.voice=voice;
+ const done=()=>{if(active&&token===epoch){clear();status.textContent=l.next;again.disabled=false}};
+ u.onend=done;u.onerror=()=>{if(active&&token===epoch){clear();status.textContent=l.silent;again.disabled=false}};
+ status.textContent=l.speaking;
+ timer=setTimeout(()=>{if(active&&token===epoch){synth.cancel();done()}},45000);
+ try{synth.speak(u)}catch{clear();status.textContent=l.silent;again.disabled=false}
+}
+function listen(){
+ stop();const token=epoch;const l=local();
+ reply.textContent="";
+ if(!Recognizer){status.textContent=l.unavailable;again.disabled=true;return}
+ let r;
+ try{
+ r=new Recognizer();recognition=r;r.lang=language.value;r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
+ }catch{status.textContent=l.unavailable;return}
+ again.disabled=true;status.textContent=l.ready;
+ let got=false,failed=false;
+ r.onstart=()=>{if(active&&token===epoch)status.textContent=l.listening};
+ r.onresult=e=>{
+ if(!active||token!==epoch||got||failed)return;
+ const message=e.results?.[0]?.[0]?.transcript;
+ if(typeof message!=="string"||!message.trim())return;
+ got=true;clear();recognition=null;
+ try{r.stop()}catch{}
+ say(answer(message),token);
+ };
+ r.onerror=()=>{if(!active||token!==epoch||got||failed)return;failed=true;clear();status.textContent=l.error;again.disabled=false};
+ r.onend=()=>{if(!active||token!==epoch||got||failed)return;clear();recognition=null;status.textContent=l.error;again.disabled=false};
+ timer=setTimeout(()=>{if(active&&token===epoch&&!got){stop();status.textContent=l.error}},20000);
+ try{r.start()}catch{stop();status.textContent=l.error}
+}
+function endCall(){active=false;stop();panel.hidden=true;call.disabled=false;reply.textContent="";status.textContent="";call.focus()}
+call.addEventListener("click",()=>{active=true;panel.hidden=false;call.disabled=true;listen();end.focus()});
+again.addEventListener("click",()=>{if(active)listen()});
+end.addEventListener("click",endCall);
+language.addEventListener("change",()=>{if(active){stop();reply.textContent="";status.textContent=local().ready}});
+window.addEventListener("pagehide",()=>{active=false;stop()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&active)endCall()});
+if(synth){try{synth.getVoices()}catch{}}
+})();
