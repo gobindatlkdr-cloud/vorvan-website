@@ -1,0 +1,16 @@
+{
+  "schema": "vorvan.synthetic.demo.v1",
+  "endpoint": "payment",
+  "mode": "synthetic_only",
+  "source": "fixed_public_fixture",
+  "notice": "FICTIONAL DEMONSTRATION ONLY. No external provider, customer data, bureau enquiry, actual offer, payment or SMS.",
+  "actual_provider_calls": 0,
+  "production_enabled": false,
+  "data": {
+    "fixture_id": "DEMO-PAY-01",
+    "sample_status": "fictional_success",
+    "amount_paise": 7000,
+    "actual_charge_paise": 0,
+    "actual_subscription": false
+  }
+}

@@ -1,0 +1,3 @@
+# VORVAN synthetic HTTP demo API lab
+
+Scope: original GitHub Pages repository only. No changes to Google AI Studio, Supabase, Auth, existing customer or admin flow, DNS or email. The lab is an isolated static page linked from the lender readiness checklist. Twelve read-only fixed JSON fixtures and a manifest illustrate score, credit report, eligibility, products, KFS, application, status, identity/KYC, account aggregator, payment, SMS/OTP and provider outage. GET only; no personal data, state, credentials, external provider, database writes, charge or actual SMS. A sample 503 field is not an actual HTTP 503. These are not real provider-hosted sandbox integrations. Approved sandbox credentials and separate reviewed backend adapters are still required.

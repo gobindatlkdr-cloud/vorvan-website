@@ -1,0 +1,18 @@
+{
+  "schema": "vorvan.synthetic.demo.v1",
+  "endpoint": "credit-score",
+  "mode": "synthetic_only",
+  "source": "fixed_public_fixture",
+  "notice": "FICTIONAL DEMONSTRATION ONLY. No external provider, customer data, bureau enquiry, actual offer, payment or SMS.",
+  "actual_provider_calls": 0,
+  "production_enabled": false,
+  "data": {
+    "fixture_id": "DEMO-CREDIT-A",
+    "illustrative_score": 748,
+    "range": [
+      300,
+      900
+    ],
+    "real_bureau_score": false
+  }
+}

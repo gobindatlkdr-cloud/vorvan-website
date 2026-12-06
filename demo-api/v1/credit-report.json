@@ -1,0 +1,35 @@
+{
+  "schema": "vorvan.synthetic.demo.v1",
+  "endpoint": "credit-report",
+  "mode": "synthetic_only",
+  "source": "fixed_public_fixture",
+  "notice": "FICTIONAL DEMONSTRATION ONLY. No external provider, customer data, bureau enquiry, actual offer, payment or SMS.",
+  "actual_provider_calls": 0,
+  "production_enabled": false,
+  "data": {
+    "fixture_id": "DEMO-CREDIT-A",
+    "illustrative_score": 748,
+    "accounts": [
+      {
+        "id": "DEMO-ACCOUNT-01",
+        "type": "credit_card",
+        "status": "fictional_current",
+        "balance_paise": 1200000
+      },
+      {
+        "id": "DEMO-ACCOUNT-02",
+        "type": "personal_loan",
+        "status": "fictional_closed",
+        "balance_paise": 0
+      }
+    ],
+    "enquiries": [
+      {
+        "id": "DEMO-ENQUIRY-01",
+        "category": "personal",
+        "fictional": true
+      }
+    ],
+    "real_credit_report": false
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema": "vorvan.synthetic.demo.v1",
+  "endpoint": "loan-status",
+  "mode": "synthetic_only",
+  "source": "fixed_public_fixture",
+  "notice": "FICTIONAL DEMONSTRATION ONLY. No external provider, customer data, bureau enquiry, actual offer, payment or SMS.",
+  "actual_provider_calls": 0,
+  "production_enabled": false,
+  "data": {
+    "fixture_id": "DEMO-APP-001",
+    "sample_status": "fictional_under_review",
+    "approval": false,
+    "disbursal": false
+  }
+}
