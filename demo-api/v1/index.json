@@ -1,0 +1,62 @@
+{
+  "schema": "vorvan.synthetic.demo.v1",
+  "endpoint": "index",
+  "mode": "synthetic_only",
+  "source": "fixed_public_fixture",
+  "notice": "FICTIONAL DEMONSTRATION ONLY. No external provider, customer data, bureau enquiry, actual offer, payment or SMS.",
+  "actual_provider_calls": 0,
+  "production_enabled": false,
+  "data": {
+    "method": "GET",
+    "endpoints": [
+      {
+        "label": "Credit score",
+        "path": "credit-score.json"
+      },
+      {
+        "label": "Credit report",
+        "path": "credit-report.json"
+      },
+      {
+        "label": "Loan eligibility",
+        "path": "loan-eligibility.json"
+      },
+      {
+        "label": "Lender products / offers",
+        "path": "lender-products.json"
+      },
+      {
+        "label": "Key facts statement preview",
+        "path": "loan-kfs.json"
+      },
+      {
+        "label": "Loan application",
+        "path": "loan-application.json"
+      },
+      {
+        "label": "Application tracking",
+        "path": "loan-status.json"
+      },
+      {
+        "label": "Identity / KYC",
+        "path": "identity-kyc.json"
+      },
+      {
+        "label": "Account Aggregator",
+        "path": "account-aggregator.json"
+      },
+      {
+        "label": "Subscription / payment",
+        "path": "payment.json"
+      },
+      {
+        "label": "SMS / OTP",
+        "path": "sms-otp.json"
+      },
+      {
+        "label": "Provider error response",
+        "path": "provider-outage.json"
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": "vorvan.synthetic.demo.v1",
+  "endpoint": "lender-products",
+  "mode": "synthetic_only",
+  "source": "fixed_public_fixture",
+  "notice": "FICTIONAL DEMONSTRATION ONLY. No external provider, customer data, bureau enquiry, actual offer, payment or SMS.",
+  "actual_provider_calls": 0,
+  "production_enabled": false,
+  "data": {
+    "fictional_provider": "DEMO-LENDER-ALPHA",
+    "categories": [
+      "personal",
+      "business",
+      "education",
+      "short_term"
+    ],
+    "illustrative_product_id": "DEMO-PRODUCT-01",
+    "actual_offer_count": 0,
+    "actual_lender": false
+  }
+}
