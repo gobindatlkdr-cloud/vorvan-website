@@ -13,6 +13,7 @@ const AREAS={
  governance:["AI Governance & Reporting (Sandbox)","Fictional version registry, safety flags, role-scoped analytics and permanently locked release gates"],
  privacy:["Privacy Requests & Export (Sandbox)","Synthetic fixed-choice access/correction/delete/export/consent-withdrawal lifecycle — never live processing"],
  payments:["Subscription & Payment (Sandbox)","Fictional three/six-month plans, simulated payment events, refunds and blocked checkout"],
+ ondc:["ONDC Credit","Pre-production · Buyer app · FIS12 v2.0.0"],
  adapters:["Lender & Bureau API Mocks","Two fictional lender contracts, fixed bureau response fixtures, scoped offline adapter monitor"],
  customers:["Customer Profiles & Enquiries","Owner-only verified customer contacts and manually reviewed non-binding loan information enquiries"],
  readiness:["Readiness Operations (Sandbox)","Synthetic 30/60/90-day template queues, simulated role scopes and locked go-live gates"],
@@ -23,7 +24,7 @@ const AREAS={
  compliance:["Legal & Compliance","Review checklist, consents, contracts and compliance readiness"]
 };
 const $=(id)=>document.getElementById(id);
-const state={access:"",refresh:"",role:"",tasks:[],modules:[],counters:{},area:"overview",mfaFactor:"",mfaSetup:false,user:null,events:[],readinessSandbox:null,supportSandbox:null,governanceSandbox:null,privacySandbox:null,paymentSandbox:null,adapterSandbox:null,customerOpsDispose:null};
+const state={access:"",refresh:"",role:"",tasks:[],modules:[],counters:{},area:"overview",mfaFactor:"",mfaSetup:false,user:null,events:[],readinessSandbox:null,supportSandbox:null,governanceSandbox:null,privacySandbox:null,paymentSandbox:null,adapterSandbox:null,ondcDispose:null,customerOpsDispose:null};
 function visible(id,yes){$(id).hidden=!yes}
 function message(id,msg,ok=false){const el=$(id);el.textContent=msg;el.classList.toggle("ok",ok)}
 function el(tag,cl,text){const x=document.createElement(tag);if(cl)x.className=cl;if(text!==undefined)x.textContent=String(text);return x}
@@ -36,7 +37,10 @@ async function auth(path,method="GET",body=undefined,session=true){
  return result;
 }
 function setTokens(result){if(result.access_token){state.access=result.access_token;state.refresh=result.refresh_token||state.refresh}}
-function clearSession(){state.access="";state.refresh="";state.mfaFactor="";state.user=null;state.tasks=[];state.modules=[];state.role="";state.readinessSandbox=null;state.supportSandbox=null;state.governanceSandbox=null;state.privacySandbox=null;state.paymentSandbox=null;state.adapterSandbox=null;if(state.customerOpsDispose){state.customerOpsDispose();state.customerOpsDispose=null;} $("password").value="";$("signup-password").value="";$("signup-confirm").value="";$("mfa-code").value="";$("mfa-secret").textContent="";$("mfa-qr").removeAttribute("src");visible("mfa-setup",false);visible("dashboard-view",false);visible("mfa-view",false);visible("signup-view",false);visible("login-view",true);visible("logout",false)}
+function closeCreditPanel(){
+ if(state.ondcDispose){state.ondcDispose();state.ondcDispose=null;}
+}
+function clearSession(){closeCreditPanel();state.area="overview";$("panel-content").replaceChildren();state.access="";state.refresh="";state.mfaFactor="";state.user=null;state.tasks=[];state.modules=[];state.role="";state.readinessSandbox=null;state.supportSandbox=null;state.governanceSandbox=null;state.privacySandbox=null;state.paymentSandbox=null;state.adapterSandbox=null;if(state.customerOpsDispose){state.customerOpsDispose();state.customerOpsDispose=null;} $("password").value="";$("signup-password").value="";$("signup-confirm").value="";$("mfa-code").value="";$("mfa-secret").textContent="";$("mfa-qr").removeAttribute("src");visible("mfa-setup",false);visible("dashboard-view",false);visible("mfa-view",false);visible("signup-view",false);visible("login-view",true);visible("logout",false)}
 async function login(event){
  event.preventDefault();message("login-message","");
  const password=$("password").value;
@@ -359,6 +363,24 @@ function vaultPanel(parent){
 
 function infoPanel(area){
  const container=el("div","panel-grid");
+ if(area==="ondc"){
+  const mount=el("section","ondc-panel","Checking access…");
+  container.append(mount);
+  const token=state.access;
+  if(!token||state.role!=="owner"){mount.textContent="Owner access with MFA required.";return container;}
+  import("./ondc-credit.js").then(mod=>{
+   if(state.area!==area||state.access!==token||state.role!=="owner"||!mount.isConnected)return;
+   state.ondcDispose=mod.mountCredit(mount,async (action,ref,signal)=>{
+    if(state.area!==area||state.access!==token||state.role!=="owner")throw Error();
+    const path=API+"/functions/v1/ondc-control/"+action+(ref?"/"+encodeURIComponent(ref):"");
+    const res=await fetch(path,{method:action==="state"?"GET":"POST",headers:authHeaders(true),
+      cache:"no-store",credentials:"omit",redirect:"error",signal});
+    if(!res.ok)throw Error(String(res.status));
+    return res.json();
+   });
+  }).catch(()=>{mount.textContent="Credit controls unavailable. Refresh to try again.";});
+  return container;
+ }
  if(area==="customers"){
   const notice=el("article","panel-box");
   append(notice,el("span","status","CONFIDENTIAL CONTACT ENQUIRIES · OWNER MFA ONLY"),
@@ -641,10 +663,14 @@ function institutionalInbox(container){
 }
 
 function render(){
+ closeCreditPanel();
+ const creditButton=document.querySelector('#panel-nav [data-area="ondc"]');
+ if(creditButton)creditButton.hidden=state.role!=="owner";
+ if(state.area==="ondc"&&state.role!=="owner")state.area="overview";
  if(state.customerOpsDispose){state.customerOpsDispose();state.customerOpsDispose=null;}
  const [title,subtitle]=AREAS[state.area];$("page-title").textContent=title;$("page-subtitle").textContent=subtitle;$("panel-content").replaceChildren(infoPanel(state.area));$("new-task-toggle").disabled=state.role==="auditor";
  for(const b of document.querySelectorAll("#panel-nav button")){b.classList.toggle("selected",b.dataset.area===state.area)}
- const syntheticOnly=state.area==="readiness"||state.area==="governance"||state.area==="privacy"||state.area==="payments"||state.area==="adapters"||state.area==="customers";
+ const syntheticOnly=state.area==="readiness"||state.area==="governance"||state.area==="privacy"||state.area==="payments"||state.area==="adapters"||state.area==="customers"||state.area==="ondc";
  $("new-task-toggle").hidden=syntheticOnly;document.querySelector(".worklist").hidden=syntheticOnly;
  $("task-area").value=syntheticOnly?"overview":state.area;if(!syntheticOnly)tasks();
 }
