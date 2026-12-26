@@ -32,13 +32,20 @@ The reference website for the November 2026 refresh was Credila, for navigation 
 
 Public partnership queries use the separate bank/NBFC institutional route. Staff perform normal admin work through approved access controls. Before any regulated financial feature is activated, independently verify incorporation documents and obtain all applicable lender/API, privacy, security, legal and owner approvals through separately reviewed changes and testing.
 
-## Applicant Login, secure data and support scope (12 November 2026)
+## Applicant email OTP and contact profiles (26 December 2026)
 
-- `/customer.html` now displays **Applicant Login / Kindly Login** and a +91 mobile-number-only entry screen. The previous email-magic-link instruction has been superseded. The Supabase phone OTP request/verify and verified-phone profile code exists, but **real SMS sign-in is disabled** by `SMS_PROVIDER_READY=false` until an Indian DLT-compliant SMS sender/provider, owner approval, actual delivery tests and privacy/security gates are complete. **Do not enable the flag on permission alone.**
-- The original burgundy `/applicant-form-preview.html` shows a **read-only, synthetic-only** representation of the after-OTP personal/work form. It has no submit control and cannot capture records. It is not in public navigation or the sitemap.
-- Applicant fields, if a genuinely verified applicant later consents and submits, are designed for existing RLS-protected Supabase `public.vorvan_customer_intake_profiles`, with separate nonbinding enquiries in `public.vorvan_customer_enquiries`. Owner-only Admin `/admin.html` requires server-authorized AAL2 MFA. No applicant profiles or enquiries were present at the latest read-only audit.
-- The 3/6-month CIBIL Guide, 30/60/90 educational activities and sample scores are fictional learning features only. No real bureau pull, lender offer, subscription, KYC, loan application, disbursal or payment is active.
+- `customer.html` uses the standalone Supabase Auth SDK with an in-memory session. The applicant enters their email and then the six-digit code on the same page. The client ignores URL sessions and checks the confirmed email through Auth before loading a profile.
+- Configure Supabase Auth to send six-digit email codes through Custom SMTP. The email templates for new and returning applicants should include `{{ .Token }}`. Keep SMTP credentials in Supabase only.
+- The existing `contact_enquiry_v1_2026_11_11` policy checks the authenticated user ID and email. New profiles use this version. The mobile-specific version is reserved for previously phone-verified data.
+- On first submission the form requires explicit consent, a self-reported +91 mobile, name, father's name, address and occupation. The existing `public.vorvan_customer_intake_profiles.phone` stores ten national digits. Applicants can update permitted personal and work fields. The database denies changes to the mobile, identity and consent fields.
+- **No migration is required** on vorvan-dev-india. [Optional read-only SQL check](backend/security/check_applicant_email_otp.sql) shows the live constraints, policy and grants without reading applicant data. Run the synthetic fixtures under `backend/sandbox` only in an isolated database.
+- Nonbinding enquiries remain in `public.vorvan_customer_enquiries`. The separate Owner queue requires the server-side ACL and AAL2 MFA. The credit guide uses fictional scores only.
+- The sample at `applicant-form-preview.html` remains a read-only design preview. The November SMS implementation notes are historical and do not apply to email login.
+
+### Rebuild and verify
+
+GitHub Pages serves the committed Auth module from the same origin. From `scripts/applicant-auth`, run `npm ci --ignore-scripts` and `npm run build` to rebuild it. Run `CHROME_BIN=/path/to/chrome npm test` with Chrome or Chromium installed. The browser test intercepts all requests and exercises synthetic signup, profile editing, returning users and sign-out. It sends no emails.
+
+For a live delivery check, use a controlled mailbox. Verify that both new and returning logins receive a six-digit code and that the browser stays on the applicant page. Never share a code or add a real applicant record to tests.
+
 - Support & Complaints VOR-013 is a verified merged **synthetic Admin-only lifecycle sandbox**, not a live customer grievance intake or enforceable SLA. Real complaint audit, regulated escalation/retention and genuine role E2E still need independent approval and testing.
-
-For activation and owner access see `docs/REAL_SMS_OTP_ACTIVATION_AND_APPLICANT_DATA_ACCESS_20261112.md`, `docs/APPLICANT_MOBILE_OTP_FORM_RELEASE_20261112.md`, and `docs/M2_VOR013_SUPPORT_COMPLAINTS_LIFECYCLE_20261111.md`.
-

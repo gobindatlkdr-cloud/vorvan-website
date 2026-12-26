@@ -137,3 +137,57 @@ begin
 end $test$;
 reset role;
 select 'PASS: verified mobile JWT claimant, father/address/job/business fields, email optional, cross-user RLS and phone-immutable grants' as verdict;
+
+-- Same email policy, now with full applicant details and a self-reported mobile.
+-- Isolated CI fixture only. No phone claim or confirmed phone in auth.users.
+insert into auth.users(id) values ('00000000-0000-4000-8000-000000000005');
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000005',false);
+select set_config('request.jwt.claims','{"email":"applicant@invalid.example","is_anonymous":false}',false);
+do $test$
+begin
+ begin
+  insert into public.vorvan_customer_intake_profiles(user_id,full_name,email,phone,work_category,work_details)
+   values(auth.uid(),'Sample Applicant','another@invalid.example','9000000005','student','Sample course');
+  raise exception 'Profile accepted an email other than the signed claim';
+ exception when insufficient_privilege then null;end;
+ begin
+  insert into public.vorvan_customer_intake_profiles(user_id,full_name,email,phone,work_category,work_details)
+   values(auth.uid(),'Sample Applicant','applicant@invalid.example','1234567890','student','Sample course');
+  raise exception 'Invalid mobile accepted';
+ exception when check_violation then null;end;
+ begin
+  insert into public.vorvan_customer_intake_profiles(user_id,full_name,email,work_category,work_details)
+   values(auth.uid(),'Sample Applicant','applicant@invalid.example','student','Sample course');
+  raise exception 'Missing mobile accepted';
+ exception when not_null_violation then null;end;
+ insert into public.vorvan_customer_intake_profiles(
+   user_id,full_name,email,phone,consent_version,father_name,address_line,locality,district,state_name,
+   postal_code,work_category,work_details,employment_subtype,employer_name,designation)
+ values(auth.uid(),'Sample Applicant','applicant@invalid.example','9000000005','contact_enquiry_v1_2026_11_11',
+   'Sample Parent','15 Example Street','Sample Town','Sample District','Sample State',
+   '736135','salaried','Sample position','private_company','Sample Employer','Sample Role');
+ begin
+  update public.vorvan_customer_intake_profiles set phone='9000000006' where user_id=auth.uid();
+  raise exception 'Applicant could change the contact mobile';
+ exception when insufficient_privilege then null;end;
+ begin
+  insert into public.vorvan_customer_intake_profiles(user_id,full_name,email,phone,work_category,work_details)
+   values(auth.uid(),'Sample Applicant','applicant@invalid.example','9000000006','student','Sample course');
+  raise exception 'Duplicate profile accepted';
+ exception when unique_violation then null;end;
+ if has_table_privilege('authenticated','public.vorvan_customer_intake_profiles','delete') or
+    has_column_privilege('authenticated','public.vorvan_customer_intake_profiles','email','update') or
+    has_column_privilege('authenticated','public.vorvan_customer_intake_profiles','user_id','update') then
+  raise exception 'Customer can replace profile identity';
+ end if;
+ update public.vorvan_customer_intake_profiles set work_details='Updated sample position' where user_id=auth.uid();
+ if (select count(*) from public.vorvan_customer_intake_profiles)<>1 or
+    not exists(select 1 from public.vorvan_customer_intake_profiles where user_id=auth.uid()
+     and work_details='Updated sample position' and phone='9000000005' and father_name='Sample Parent') then
+   raise exception 'Contact isolation or allowed update failed';end if;
+ if exists(select 1 from public.vorvan_customer_enquiries) then
+  raise exception 'Another applicant enquiry is visible';end if;
+end $test$;
+reset role;
+select 'PASS: verified email claim, full intake, immutable required contact mobile and enquiry isolation' as verdict;

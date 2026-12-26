@@ -1,0 +1,130 @@
+// Exercise the real HTML, local SDK and form with synthetic responses. All requests are intercepted.
+const {chromium}=require("playwright-core");
+const assert=require("node:assert/strict");
+const path=require("node:path");
+const root=path.resolve(__dirname,"../..");
+const site="https://applicant.invalid";
+const api="https://kukfpsqujlutlgwndplh.supabase.co";
+const email="applicant@invalid.example";
+const user={id:"00000000-0000-4000-8000-000000000005",email,email_confirmed_at:"2026-12-26T00:00:00Z",is_anonymous:false};
+const token="synthetic-browser-session";
+async function exercise(browser,width){
+ const page=await browser.newPage({viewport:{width,height:870},serviceWorkers:"block"});
+ page.setDefaultTimeout(5000);
+ const errors=[],sends=[],verifications=[],writes=[];
+ let profile=null,confirmed=false,reads=0,throttle=true;
+ page.on("pageerror",err=>errors.push(err.message));
+ await page.route("**/*",async route=>{
+  const req=route.request(),url=new URL(req.url()),pathname=url.pathname;
+  const respond=(json,status=200)=>route.fulfill({json,status,headers:{
+   "access-control-allow-origin":site,"access-control-expose-headers":"X-Supabase-Api-Version","x-supabase-api-version":"2024-01-01"
+  }});
+  try{
+   if(url.origin===site){
+    assert.match(pathname,/^\/(customer\.html|assets\/[a-zA-Z0-9./-]+)$/);
+    return route.fulfill({path:path.join(root,pathname)});
+   }
+   assert.equal(url.origin,api);
+   assert.match(req.headers().apikey,/^sb_publishable_/);
+   const body=req.postDataJSON();
+   if(pathname==="/auth/v1/otp"){
+    assert.equal(req.method(),"POST");assert.equal(url.search,"");
+    assert.equal(body.email,email);assert.equal(body.phone,undefined);
+    if(throttle){throttle=false;return respond({code:"over_email_send_rate_limit",msg:"Wait"},429);}
+    sends.push(body);return respond({});
+   }
+   if(pathname==="/auth/v1/verify"){
+    assert.equal(url.search,"");assert.equal(body.email,email);assert.equal(body.type,"email");
+    verifications.push(body);
+    if(body.token!=="012345")return respond({code:"otp_expired",msg:"Invalid code"},403);
+    return respond({user,access_token:token,refresh_token:"synthetic",expires_in:3600,token_type:"bearer"});
+   }
+   assert.equal(req.headers().authorization,"Bearer "+token);
+   if(pathname==="/auth/v1/user")return respond({...user,email_confirmed_at:confirmed?user.email_confirmed_at:null});
+   if(pathname==="/auth/v1/logout"){assert.equal(url.searchParams.get("scope"),"local");return respond({});}
+   assert(confirmed);reads++;
+   if(pathname==="/rest/v1/vorvan_customer_intake_profiles"){
+    if(req.method()==="GET"){
+     assert.equal(url.searchParams.get("user_id"),"eq."+user.id);
+     return respond(profile?[profile]:[]);
+    }
+    writes.push(body);
+    if(req.method()==="PATCH")assert.equal(url.searchParams.get("user_id"),"eq."+user.id);
+    else assert.equal(req.method(),"POST");
+    profile={...profile,...body};
+    return respond([profile]);
+   }
+   assert.equal(pathname,"/rest/v1/vorvan_customer_enquiries");
+   assert.equal(req.method(),"GET");assert.equal(url.searchParams.get("user_id"),"eq."+user.id);
+   return respond([]);
+  }catch(error){errors.push(error.message);return route.abort()}
+ });
+ const button=name=>page.getByRole("button",{name});
+ const code=page.locator('input[autocomplete="one-time-code"]');
+ const address=page.locator('input[type="email"]');
+ const phone=page.locator('input[type="tel"]');
+ const enter=async value=>{await code.fill(value);await button(/Verify & continue/).click()};
+ const send=async()=>{
+  await address.fill(email);await button(/Send email OTP/).click();
+  await code.waitFor();assert.equal(await code.getAttribute("maxlength"),"6");
+  assert(await button(/Resend in/).isDisabled());
+ };
+ const noOverflow=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ try{
+  await page.goto(site+"/customer.html#access_token=ignored&refresh_token=ignored");
+  await address.waitFor();assert.equal(await phone.count(),0);assert.equal(reads,0);
+  await address.fill(email);await button(/Send email OTP/).click();
+  await page.getByText(/Too many attempts/).waitFor();assert.equal(await code.count(),0);
+  await noOverflow();await send();await noOverflow();
+  await button("Change email").click();await send();assert.equal(sends.length,1);
+  await page.clock.install();
+  await page.clock.fastForward(61000);
+  await button("Resend code").click();await page.getByText(/Resend in/).waitFor();
+  assert.equal(sends.length,2);
+  await enter("1234");assert.equal(verifications.length,0);
+  await enter("123456");await page.getByText(/Invalid or expired/).waitFor();
+  assert.equal(await phone.count(),0);assert.equal(reads,0);
+  await enter("012345");await page.getByText(/could not confirm/).waitFor();
+  assert.equal(await phone.count(),0);assert.equal(reads,0);
+  confirmed=true;await send();await enter("012345");await phone.waitFor();
+  assert.equal(await address.inputValue(),email);assert(await address.isEditable()===false);
+  assert(await phone.isEditable());assert(await phone.evaluate(x=>x.required));
+  await noOverflow();
+  const fields={"Applicant Full Name":"Sample Applicant","Father's Name":"Sample Parent",
+   "Full Address":"20 Sample Street","Town / Village":"Sample Town","District":"Sample District",
+   "Postal PIN Code":"736135","Occupation Details":"Sample employment",
+   "Company / Employer Name":"Sample Employer","Designation / Post":"Sample Role"};
+  for(const [name,value] of Object.entries(fields))await page.getByLabel(name,{exact:true}).fill(value);
+  await phone.fill("9123456789");await button(/Submit Applicant/).click();assert.equal(writes.length,0);
+  await page.locator("#applicant-data-consent").check();
+  await phone.fill("1234567890");await button(/Submit Applicant/).click();assert.equal(writes.length,0);
+  await phone.fill("+91 90000 00005");
+  await button(/Submit Applicant/).click();
+  await button("My details").waitFor();
+  assert.equal(writes.length,1);
+  assert.equal(profile.user_id,user.id);assert.equal(profile.email,email);
+  assert.equal(profile.phone,"9000000005");assert.equal(profile.consent_version,"contact_enquiry_v1_2026_11_11");
+  assert.equal(profile.full_name,"Sample Applicant");assert.equal(profile.father_name,"Sample Parent");
+  assert.equal(profile.address_line,"20 Sample Street");assert.equal(profile.work_category,"salaried");
+  assert.equal(profile.employer_name,"Sample Employer");
+  await button("My details").click();assert.equal(await phone.isEditable(),false);
+  await phone.evaluate(x=>{x.value="9111111111"}); // A changed DOM must never cause a phone PATCH.
+  await page.getByLabel("Occupation Details").fill("Updated test job");
+  await button(/Save Updated/).click();await button("My details").waitFor();
+  assert.equal(writes.length,2);
+  for(const k of ["user_id","phone","email","consent_version"])assert(!(k in writes[1]));
+  assert.equal(writes[1].work_details,"Updated test job");
+  await button("Sign out").click();await address.waitFor();await send();await enter("012345");
+  await button("My details").waitFor();assert.equal(writes.length,2);
+  assert.equal(new URL(page.url()).pathname,"/customer.html");
+  assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
+  await button("Sign out").click();await address.waitFor();assert(!(await page.locator("body").innerText()).includes(email));
+  assert.deepEqual(errors,[]);
+  console.log("PASS: inline OTP, unconfirmed user rejected, consent, one-time mobile, edit, return and logout at "+width+"px");
+ }catch(e){console.error(errors,await page.locator(".cp-feedback").allTextContents());throw e}
+ finally{await page.close()}
+}
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN,headless:true});
+ try{for(const w of [390,1280])await exercise(browser,w)}finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

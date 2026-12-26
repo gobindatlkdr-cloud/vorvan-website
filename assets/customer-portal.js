@@ -1,20 +1,21 @@
-/** VORVAN Applicant: phone-OTP gated contact intake, then fictional CIBIL education.
- * SMS provider activation is REQUIRED. No fake OTP, financial data or passwords.
- * Sensitive records stay in verified-auth Supabase RLS and never persist in browser storage.
- */
+/** Applicant email OTP and contact intake. Only fictional data enters the credit demo. */
+import {AuthClient} from "./vendor/supabase-auth-2.121.0.js";
 import {createCustomerJourney,FIXTURES,CATEGORIES,GUIDE_PLANS,ROADMAP,ISSUES,DEMO_PASSCODE}
  from "./customer-journey-engine.js";
 const API="https://kukfpsqujlutlgwndplh.supabase.co";
 const PUB="sb_publishable_6KyGNqt8CGNlE8vCBdtalA_Ayhfo-Rj";
-const CONSENT="applicant_mobile_v1_2026_11_12";
-// Fail CLOSED until a real Indian DLT-compliant SMS sender is configured in Supabase Auth.
-// Releasing a signup form is not permission to claim SMS delivery.
-const SMS_PROVIDER_READY=false;
+// Use the standalone Supabase Auth SDK. No session sharing with Admin or URL callbacks.
+const supabase={auth:new AuthClient({
+ url:API+"/auth/v1",headers:{apikey:PUB},storageKey:"vorvan-applicant",
+ persistSession:false,detectSessionInUrl:false,autoRefreshToken:false
+})};
+// Existing verified-email contact policy. The mobile-specific version requires a phone JWT.
+const CONSENT="contact_enquiry_v1_2026_11_11";
 const PROFILE_COLS="user_id,full_name,father_name,phone,email,address_line,locality,district,state_name,postal_code,work_category,work_details,employment_subtype,employer_name,department_name,designation,business_type,business_name,consent_version,consent_accepted_at";
 const root=document.getElementById("customer-portal");
-const state={token:"",user:null,profile:null,enquiries:[],phase:"login",view:"score",
- mobile:"",otpRequested:false,busy:false,engine:createCustomerJourney(),
- issueResult:null,selectedCategory:null,demoFixture:"demo_salaried",lastError:""};
+const state={user:null,profile:null,enquiries:[],phase:"login",view:"score",
+ email:"",lastRecipient:"",resendAt:0,busy:false,engine:createCustomerJourney(),
+ issueResult:null,selectedCategory:null,demoFixture:"demo_salaried"};
 const show=(tag,text="",cls="")=>{
  const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;
 };
@@ -34,139 +35,156 @@ function input(type,placeholder,maxLength=120){
  const x=show("input");x.type=type;x.placeholder=placeholder;x.maxLength=maxLength;
  x.autocomplete=type==="email"?"email":type==="tel"?"tel":"off";return x;
 }
-const busy=(yes)=>{state.busy=yes};
+let resendTimer;
+function busy(yes){
+ state.busy=yes;
+ root.setAttribute("aria-busy",String(yes));
+ for(const b of root.querySelectorAll("button:not(.cp-resend)"))b.disabled=yes;
+ if(yes)explain("");
+}
 function explain(message){feedback.textContent=message}
 function fail(err,defaultText="Unable to complete this action."){
- const code=String(err?.code||err?.message||"");
- if(/rate limit|over_sms_send_rate_limit|429|frequency/i.test(code))explain("Too many OTP requests. Try again after the provider's cooldown.");
- else if(/invalid.*otp|otp_expired|token.*expired/i.test(code))explain("Invalid or expired SMS OTP. Check the code and try again.");
- else if(/sms|phone.*disabled|provider|not configured/i.test(code))explain("Mobile OTP delivery has not been activated. No account/profile information was saved.");
- else if(/duplicate|23505/i.test(code))explain("This profile already exists. Sign in again.");
- else if(/row.*security|42501|permission denied/i.test(code))explain("Security rules prevented saving. Contact support if this continues.");
+ const code=String(err?.code||"");
+ if(err?.status===429||/rate_limit/.test(code))explain("Too many attempts. Please wait before trying again.");
+ else if(/otp_expired|invalid_otp|invalid_credentials/.test(code)||(state.email&&err?.status===403))explain("Invalid or expired code. Enter the latest code from your email or request a new one.");
+ else if(code==="23505")explain("Your profile already exists. Sign out and sign back in to load it.");
+ else if(code==="42501")explain("Security rules prevented saving. Contact support if this continues.");
+ else if(code==="auth_required"||err?.status===401)explain("Your session expired. Please sign out and sign in again.");
  else explain(defaultText);
 }
-function authHeaders(withToken=false){
- const h={apikey:PUB,"content-type":"application/json",accept:"application/json"};
- if(withToken&&state.token)h.authorization="Bearer "+state.token;
- return h;
-}
-async function request(url,method="GET",payload=null,requiresAuth=true){
- if(requiresAuth&&!state.token)throw {code:"auth_required"};
- const headers=authHeaders(requiresAuth);
- if(payload!==null&&url.startsWith("/rest/v1/"))headers.prefer="return=representation";
+async function request(url,method="GET",payload=null){
+ // Read the current in-memory session for every request, including after a token refresh.
+ const {data:{session},error}=await supabase.auth.getSession();
+ if(error||!state.user||!session?.access_token||session.user.id!==state.user.id)throw {code:"auth_required"};
+ const headers={apikey:PUB,authorization:"Bearer "+session.access_token,
+  "content-type":"application/json",accept:"application/json"};
+ if(payload!==null)headers.prefer="return=representation";
  const res=await fetch(API+url,{method,headers,cache:"no-store",
   body:payload===null?undefined:JSON.stringify(payload)});
- const raw=await res.text();
- let data;try{data=raw?JSON.parse(raw):null}catch{data=null}
- if(!res.ok)throw {code:data?.code||data?.error_code||data?.msg||data?.message||"remote_error",status:res.status};
+ const data=await res.json().catch(()=>null);
+ if(!res.ok)throw {code:data?.code,status:res.status};
+ if(!Array.isArray(data))throw {code:"invalid_response"};
  return data;
 }
 function sessionClear(){
- state.token="";state.user=null;state.profile=null;state.enquiries=[];
- state.phase="login";state.view="score";state.otpRequested=false;state.mobile="";
+ state.user=null;state.profile=null;state.enquiries=[];
+ state.phase="login";state.view="score";state.email="";state.lastRecipient="";state.resendAt=0;
  state.engine=createCustomerJourney();state.issueResult=null;
- state.selectedCategory=null;state.demoFixture="demo_salaried";state.lastError="";
+ state.selectedCategory=null;state.demoFixture="demo_salaried";
 }
-function phoneNumber(value){
- const normalized=String(value||"").replace(/\s+/g,"");
- if(!/^[6-9][0-9]{9}$/.test(normalized))return null;
- return "+91"+normalized;
-}
-async function requestLogin(rawNumber){
- if(!SMS_PROVIDER_READY){explain("Mobile OTP activation is pending. The SMS provider and DLT sender must be configured first; no OTP has been sent.");return}
- const phone=phoneNumber(rawNumber);
- if(!phone){explain("Enter a valid 10-digit Indian mobile number.");return}
+async function requestLogin(rawEmail){
  if(state.busy)return;
- busy(true);
+ const email=rawEmail.trim().toLowerCase();
+ if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+  explain("Enter a valid email address.");return;
+ }
+ if(state.lastRecipient===email&&Date.now()<state.resendAt){
+  state.email=email;draw();explain("Use the code already sent to this address.");return;
+ }
+ busy(true);explain("Requesting a code…");
  try{
-  await request("/auth/v1/otp","POST",{phone,create_user:true,channel:"sms"},false);
-  state.mobile=phone;state.otpRequested=true;
-  draw();explain("OTP request accepted by the authentication service. Please enter the code sent to your mobile; delivery is not guaranteed.");
- }catch(err){fail(err,"SMS OTP could not be requested.");}
+  const {error}=await supabase.auth.signInWithOtp({email});
+  if(error)throw error;
+  state.email=email;state.lastRecipient=email;state.resendAt=Date.now()+60000;
+  draw();
+ }catch(err){fail(err,"We could not send a code. Check your email address and try again.");}
  finally{busy(false)}
 }
 async function verifyCode(rawCode){
- if(!SMS_PROVIDER_READY){explain("SMS OTP authentication is currently unavailable.");return}
- if(state.busy)return;
- const code=String(rawCode||"").trim();
- if(!/^[0-9]{6}$/.test(code)||!phoneNumber(state.mobile.slice(3))){
-  explain("Enter the six-digit code sent to the same verified mobile number.");return
- }
- busy(true);
+ if(state.busy||!state.email)return;
+ const email=state.email,token=rawCode.trim();
+ if(!/^[0-9]{6}$/.test(token)){explain("Enter all six digits from your email.");return;}
+ busy(true);explain("Verifying your code…");
+ let signedIn=false;
  try{
-  const data=await request("/auth/v1/verify","POST",{phone:state.mobile,token:code,type:"sms"},false);
-  if(!data?.access_token)throw {code:"no_session"};
-  state.token=data.access_token;
-  await bootstrap();
- }catch(err){state.token="";fail(err,"SMS OTP verification failed.");}
- finally{busy(false)}
-}
-async function bootstrap(){
- // Auth /user is the only source of phone ownership; never trust a phone field typed in a form.
- const user=await request("/auth/v1/user");
- if(!user||typeof user.id!=="string"||
-   !/^\+91[6-9][0-9]{9}$/.test(String(user.phone||""))||!user.phone_confirmed_at)
-   throw {code:"unverified_phone"};
- state.user={id:user.id,phone:user.phone};
- const profiles=await request("/rest/v1/vorvan_customer_intake_profiles?user_id=eq."+
-  encodeURIComponent(user.id)+"&select="+PROFILE_COLS+"&limit=1");
- state.profile=Array.isArray(profiles)&&profiles.length?profiles[0]:null;
- state.phase=state.profile?"dashboard":"profile";
- if(state.profile)await loadEnquiries();
- draw();
+  const {data,error}=await supabase.auth.verifyOtp({email,token,type:'email'});
+  if(error)throw error;
+  if(!data?.session?.access_token)throw {code:"no_session"};
+  signedIn=true;
+  const {data:{user},error:userError}=await supabase.auth.getUser();
+  if(userError||!user?.id||user.id!==data.session.user?.id||user.is_anonymous||
+     !user.email_confirmed_at||user.email?.toLowerCase()!==email.toLowerCase()){
+   throw {code:"unverified_email"};
+  }
+  state.user={id:user.id,email:user.email};
+  const profiles=await request("/rest/v1/vorvan_customer_intake_profiles?user_id=eq."+
+   encodeURIComponent(user.id)+"&select="+PROFILE_COLS+"&limit=1");
+  state.profile=profiles[0]||null;
+  if(state.profile&&state.profile.user_id!==user.id)throw {code:"invalid_profile"};
+  state.email="";state.lastRecipient="";state.resendAt=0;
+  state.phase=state.profile?"dashboard":"profile";
+  draw();window.scrollTo(0,0);
+  if(state.profile){
+   busy(true);
+   try{await loadEnquiries()}
+   catch{explain("Your profile is ready. Open My enquiries and refresh to load your requests.")}
+  }
+ }catch(err){
+  if(signedIn){
+   sessionClear();draw();
+   await supabase.auth.signOut({scope:"local"}).catch(()=>{});
+   explain("We could not confirm your account or load your details. Please sign in again.");
+  }else fail(err,"We could not verify that code. Try the latest code in your inbox.");
+ }finally{busy(false)}
 }
 async function loadEnquiries(){
  if(!state.user)return;
+ const user=state.user;
  const data=await request("/rest/v1/vorvan_customer_enquiries?user_id=eq."+
-  encodeURIComponent(state.user.id)+"&select=id,loan_category,enquiry_topic,message,status,staff_reply,created_at,updated_at&order=created_at.desc&limit=30");
- state.enquiries=Array.isArray(data)?data:[];
+  encodeURIComponent(user.id)+"&select=id,loan_category,enquiry_topic,message,status,staff_reply,created_at,updated_at&order=created_at.desc&limit=30");
+ if(state.user===user)state.enquiries=data;
 }
 async function logout(){
- const tok=state.token;
- sessionClear();draw();
- if(tok)await fetch(API+"/auth/v1/logout",{method:"POST",
-   headers:{apikey:PUB,authorization:"Bearer "+tok},cache:"no-store"}).catch(()=>{});
+ if(state.busy)return;
+ sessionClear();draw();busy(true);
+ try{await supabase.auth.signOut({scope:"local"});}
+ finally{busy(false)}
 }
 function loginScreen(area){
  area.classList.add("cp-auth-screen");
- area.append(add(show("div","","cp-login-header"),show("span","SECURE CUSTOMER ACCESS","cp-eyebrow"),
-  show("h2","Applicant Login"),show("h3","Kindly Login"),
-  show("p","Enter your mobile number to receive an SMS verification code. After verification, complete the Applicant Details form.")));
+ const header=show("div","","cp-login-header");
  const form=show("form","","cp-form cp-login-form");
- const container=show("div","","cp-phone-input");
- const code=show("span","+91","cp-country-code");
- const phone=input("tel","Enter 10-digit mobile number",10);
- phone.inputMode="numeric";phone.pattern="[6-9][0-9]{9}";phone.autocomplete="tel-national";phone.required=true;phone.value=state.mobile.slice(3);
- container.append(code,phone);
- form.append(field("Mobile Number",container));
- const send=show("button","Send OTP →","cp-button");send.type="submit";
- send.disabled=!SMS_PROVIDER_READY;
- form.append(send);
- form.addEventListener("submit",event=>{event.preventDefault();requestLogin(phone.value)});
- area.append(form);
- if(state.otpRequested){
-  const otp=show("form","","cp-form cp-otp");
-  otp.append(show("p","Enter the six-digit SMS OTP sent to "+state.mobile.replace(/^(\+91\d\d)\d{6}/,"$1******")+" ."));
-  const codeInput=input("text","6-digit OTP",6);codeInput.inputMode="numeric";
-  codeInput.autocomplete="one-time-code";codeInput.pattern="[0-9]{6}";codeInput.required=true;
-  otp.append(field("Mobile OTP",codeInput));
-  const verify=show("button","Verify & Continue →","cp-button");verify.type="submit";
-  otp.append(verify);otp.addEventListener("submit",e=>{e.preventDefault();verifyCode(codeInput.value)});
-  area.append(otp);
+ const submit=show("button","","cp-button");submit.type="submit";
+ if(!state.email){
+  header.append(show("h2","Sign in with email"),
+   show("p","We’ll email you a six-digit code. Enter it here to open your applicant profile."));
+  const email=input("email","you@example.com",254);
+  email.required=true;email.autocapitalize="none";email.spellcheck=false;
+  submit.textContent="Send email OTP →";
+  form.append(field("Email address",email),submit);
+  form.addEventListener("submit",e=>{e.preventDefault();requestLogin(email.value)});
+ }else{
+  header.append(show("h2","Check your inbox"),
+   show("p","Enter the six-digit code sent to "+state.email+". Check your spam folder if you don’t see it."));
+  const code=input("text","6-digit OTP",6);
+  code.inputMode="numeric";code.pattern="[0-9]{6}";code.autocomplete="one-time-code";code.required=true;
+  submit.textContent="Verify & continue →";
+  form.append(field("Email OTP",code),submit);
+  form.addEventListener("submit",e=>{e.preventDefault();verifyCode(code.value)});
+  const resend=button("Resend code",()=>requestLogin(state.email),"cp-link cp-resend");
+  const edit=button("Change email",()=>{
+   const previous=state.email;
+   state.email="";draw();
+   const email=root.querySelector('input[type="email"]');email.value=previous;email.focus();
+  },"cp-link");
+  const updateTimer=()=>{
+   const seconds=Math.ceil((state.resendAt-Date.now())/1000);
+   resend.disabled=seconds>0;
+   resend.textContent=seconds>0?"Resend in "+seconds+"s":"Resend code";
+   if(seconds>0)resendTimer=setTimeout(updateTimer,1000);
+  };
+  updateTimer();
+  form.append(add(show("div","","cp-login-actions"),edit,resend));
  }
- area.append(add(show("div","","cp-otp-state"),
-  show("strong",SMS_PROVIDER_READY?"SMS OTP authentication available":"SMS OTP activation pending"),
-  show("p",SMS_PROVIDER_READY?
-    "Do not share OTPs or passwords. Mobile ownership is verified by the authentication provider.":
-    "We are configuring a compliant SMS sender. OTP sending and applicant submission are disabled until the provider is activated. No test or fake OTP can unlock the form.")));
- area.append(notice("OTP delivery and DLT provider setup are pending. No personal profile is collected before verified mobile login. Do not enter PAN, Aadhaar, bank details, passwords or salary amounts."));
+ area.append(header,form,feedback,notice("Keep this code private. VORVAN staff will never ask for it."));
 }
 function profileScreen(area){
  if(!state.user)return;
  area.append(add(show("div","","cp-panel-head"),
-  show("span","STEP 02 · MOBILE VERIFIED","cp-eyebrow"),
+  show("span","STEP 02 · EMAIL VERIFIED","cp-eyebrow"),
   show("h3",state.profile?"Update Applicant Details":"Applicant Details Form"),
-  show("p","Your phone "+state.user.phone+" is verified. Save the following details with explicit consent before opening the credit guide or loan enquiry.")));
+  show("p",state.profile?"Your mobile number is fixed. Contact support if you need to correct it.":
+   "Enter your Indian mobile number for contact only. Check it carefully before submitting. You can enter it only once.")));
  const form=show("form","","cp-form cp-profile-form");
  const previous=state.profile||{};
  const textField=(caption,placeholder,max=100,value="")=>{
@@ -181,8 +199,17 @@ function profileScreen(area){
  const [districtWrap,district]=textField("District","District",80,previous.district);
  const [stateWrap,stateName]=textField("State","State",80,previous.state_name||"West Bengal");
  const pin=input("text","6-digit PIN",6);pin.inputMode="numeric";pin.required=true;pin.pattern="[1-9][0-9]{5}";pin.value=previous.postal_code||"";
- const email=input("email","Optional email ID",254);email.value=previous.email||"";
- if(state.profile){email.readOnly=true}
+ const email=input("email","",254);email.value=state.user.email;email.readOnly=true;
+ const phone=input("tel","10-digit mobile number",16);
+ phone.autocomplete="tel-national";phone.inputMode="tel";phone.required=true;
+ phone.value=previous.phone||"";phone.readOnly=Boolean(state.profile);
+ const mobile=add(show("div","","cp-phone-input"),show("span","+91","cp-country-code"),phone);
+ // Accept a pasted +91 prefix as well as ten national digits. The DB stores only the latter.
+ const mobileDigits=()=>phone.value.replace(/[\s-]/g,"").replace(/^\+91/,"");
+ phone.addEventListener("blur",()=>{
+  if(!phone.readOnly&&/^[6-9][0-9]{9}$/.test(mobileDigits()))phone.value=mobileDigits();
+ });
+ phone.addEventListener("input",()=>phone.setCustomValidity(""));
  const work=picker("Occupation type",[
   ["salaried","Salaried"],["self_employed","Business / Self-employed"],
   ["student","Student"],["homemaker","Homemaker"],["other","Other"]
@@ -217,19 +244,20 @@ function profileScreen(area){
   companyWrap.hidden=!salaried||gov;deptWrap.hidden=!salaried||!gov;
   company.required=salaried&&!gov;department.required=salaried&&gov;
   designation.required=salaried;businessName.required=biz;
-  for(const e of [company,department,designation,employment])e.disabled=!salaried;
+  company.disabled=!company.required;department.disabled=!department.required;
+  designation.disabled=!salaried;employment.disabled=!salaried;
   for(const e of [businessType,businessName])e.disabled=!biz;
  };
  work.addEventListener("change",updateWork);employment.addEventListener("change",updateWork);
- form.append(nameWrap,fatherWrap,addressWrap,localWrap,districtWrap,stateWrap,
-  field("Postal PIN Code",pin),field("Email ID (optional · not OTP verified)",email),
+ form.append(field("Verified email address",email),field("Mobile number (required)",mobile),
+  nameWrap,fatherWrap,addressWrap,localWrap,districtWrap,stateWrap,field("Postal PIN Code",pin),
   field("Employment / Applicant Category",work),field("Occupation Details",detailsInput),
   salariedFields,businessFields);
  updateWork();
  const consent=show("input");consent.type="checkbox";consent.id="applicant-data-consent";
  consent.required=!state.profile;
  if(!state.profile){
-  const label=show("label","I agree that VORVAN PRIVATE LIMITED may store my verified mobile, full name, father's name, contact email (if given), address and occupation details to manage my account and respond to my loan-information enquiries. I understand no CIBIL score or loan application is created.");
+  const label=show("label","I agree that VORVAN PRIVATE LIMITED may store my verified email address, contact mobile number, full name, father's name, address and occupation details to manage my account and respond to my loan-information enquiries. I understand no CIBIL score or loan application is created.");
   label.setAttribute("for","applicant-data-consent");
   form.append(add(show("div","","cp-consent"),consent,label));
  }
@@ -238,6 +266,11 @@ function profileScreen(area){
  form.addEventListener("submit",async event=>{
   event.preventDefault();if(state.busy)return;
   if(!state.profile&&!consent.checked){explain("Please accept the applicant contact-data consent.");return;}
+  const phoneDigits=mobileDigits();
+  if(!state.profile&&!/^[6-9][0-9]{9}$/.test(phoneDigits)){
+   phone.setCustomValidity("Enter a 10-digit Indian mobile number starting with 6, 7, 8 or 9.");
+   phone.reportValidity();return;
+  }
   const payload={
    full_name:name.value.trim(),father_name:father.value.trim(),
    address_line:address.value.trim(),locality:locality.value.trim(),district:district.value.trim(),
@@ -256,6 +289,7 @@ function profileScreen(area){
     .filter(Boolean);
   if(!/^[1-9][0-9]{5}$/.test(payload.postal_code)||profileText.some(x=>/[<>\x00-\x1f]/.test(x))||
     payload.full_name.length<2||payload.father_name.length<2||payload.address_line.length<6||
+    [locality,district,stateName,company,department,designation,businessName].some(x=>x.required&&x.value.trim().length<2)||
     payload.work_details.length<3||!form.checkValidity()){
     explain("Complete the applicant fields correctly. Do not include sensitive identifiers.");return;
   }
@@ -266,19 +300,21 @@ function profileScreen(area){
     result=await request("/rest/v1/vorvan_customer_intake_profiles?user_id=eq."+
       encodeURIComponent(state.user.id)+"&select="+PROFILE_COLS,"PATCH",payload);
    }else{
-    // Only Supabase-verified auth.user.phone is accepted. Typed phone never becomes identity.
+    // The server-verified email binds this row to the JWT. Mobile is insert-only contact data.
     result=await request("/rest/v1/vorvan_customer_intake_profiles?select="+PROFILE_COLS,
       "POST",{...payload,user_id:state.user.id,
-       phone:state.user.phone.slice(3),email:email.value.trim()||null,consent_version:CONSENT});
+       phone:phoneDigits,email:state.user.email,consent_version:CONSENT});
    }
-   if(!Array.isArray(result)||result.length!==1)throw {code:"profile_save_failed"};
+   if(result.length!==1||result[0].user_id!==state.user.id)throw {code:"profile_save_failed"};
    state.profile=result[0];state.phase="dashboard";state.view="score";
-   await loadEnquiries();draw();
-   explain("Applicant profile securely saved. Your Owner-only VORVAN Admin queue can now view the record.");
+   draw();window.scrollTo(0,0);explain("Applicant details saved. You can now explore the guide or send an enquiry.");
   }catch(err){fail(err,"Unable to save Applicant Details. No loan enquiry was sent.");}
   finally{busy(false)}
  });
- area.append(form,notice("Your details are stored as contact information only, without income figures, PAN, Aadhaar or bureau scores. Use legal@vorvan.co.in to request correction or deletion. See the Privacy Notice."));
+ const actions=show("div","","cp-login-actions");
+ if(state.profile)actions.append(button("Back to dashboard",()=>{state.view="score";state.phase="dashboard";draw()},"cp-link"));
+ actions.append(button("Sign out",logout,"cp-link"));
+ area.append(form,feedback,actions,notice("We use these details to manage your profile and respond to your enquiries. Email legal@vorvan.co.in to request a correction or deletion."));
 }
 
 function ensureDemo(){
@@ -475,8 +511,8 @@ function requestsPanel(area){
 }
 function dashboard(area){
  const top=show("div","","cp-session");
- top.append(add(show("div"),show("span","VERIFIED MOBILE · APPLICANT PROFILE SAVED","cp-kicker"),
-   show("h3","Welcome, "+state.profile.full_name),show("p","Mobile: "+state.user.phone+" · Contact email: "+(state.profile.email||"Not provided"))));
+ top.append(add(show("div"),show("span","VERIFIED EMAIL · APPLICANT PROFILE SAVED","cp-kicker"),
+   show("h3","Welcome, "+state.profile.full_name),show("p",state.user.email+" · Contact mobile +91 "+state.profile.phone)));
  top.append(button("Sign out",logout,"cp-button cp-secondary"));
  area.append(top);
  const nav=show("nav","","cp-tabs");nav.setAttribute("aria-label","Customer journey");
@@ -499,16 +535,15 @@ function dashboard(area){
 }
 function draw(){
  if(!root)return;
+ clearTimeout(resendTimer);explain("");
  document.body.classList.toggle("cp-authenticated",state.phase!=="login");
  root.replaceChildren();
  const area=show("div","","cp-app-inner");
  if(state.phase==="login")loginScreen(area);
  else if(state.phase==="profile")profileScreen(area);
  else dashboard(area);
- area.append(feedback);root.append(area);
+ if(!area.contains(feedback))area.append(feedback);
+ root.append(area);
+ if(state.phase==="login"&&state.email)root.querySelector('[autocomplete="one-time-code"]').focus();
 }
-async function start(){
- // Phone OTP never authenticates from a URL fragment. No magic-link fallback.
- draw();
-}
-start();
+draw();

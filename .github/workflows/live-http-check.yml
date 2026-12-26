@@ -168,12 +168,12 @@ jobs:
           API="https://kukfpsqujlutlgwndplh.supabase.co/functions/v1/customer-operations"
           ready=0
           for attempt in $(seq 1 24); do
-            home=$(curl --fail --silent --show-error --max-time 20 "$BASE/?customer=20261112" || true)
-            page=$(curl --fail --silent --show-error --max-time 20 "$BASE/customer.html?customer=20261112" || true)
+            home=$(curl --fail --silent --show-error --max-time 20 "$BASE/?customer=20261226" || true)
+            page=$(curl --fail --silent --show-error --max-time 20 "$BASE/customer.html?customer=20261226" || true)
             if grep -Fq 'href="customer.html"' <<< "$home" &&
                grep -Fq 'CIBIL EDUCATION' <<< "$home" &&
                grep -Fq 'id="cibil-guide"' <<< "$home" &&
-               grep -Fq 'assets/customer-portal.js?v=20261112-mobile-applicant' <<< "$page"; then
+               grep -Fq 'assets/customer-portal.js?v=20261226-email-otp' <<< "$page"; then
               ready=1;break
             fi
             echo "Customer publication pending ($attempt/24)"
@@ -183,24 +183,26 @@ jobs:
           grep -Fq 'name="robots" content="noindex,follow"' <<< "$page"
           grep -Fq 'VORVAN PRIVATE LIMITED' <<< "$page"
           grep -Fq 'Applicant Login' <<< "$page"
-          grep -Fq 'Kindly Login' <<< "$page"
+          grep -Fq 'Instant Email Verification Live' <<< "$page"
+          grep -Fq 'Instant Email Verification Live' <<< "$home"
           grep -Fq 'PAN, Aadhaar' <<< "$page"
-          for asset in "assets/customer-portal.js?v=20261112-mobile-applicant" \
-            "assets/customer-journey-engine.js" "assets/customer-portal.css?v=20261112-mobile-applicant" \
+          for asset in "assets/customer-portal.js?v=20261226-email-otp" \
+            "assets/vendor/supabase-auth-2.121.0.js" "assets/customer-journey-engine.js" "assets/customer-portal.css?v=20261226-email-otp" \
             "assets/customer-admin-queue.js" "assets/admin.js?v=20261112-customer-enquiries"; do
             code=$(curl --location --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' "$BASE/$asset")
             [[ "$code" == "200" ]] || { echo "$asset HTTP $code";exit 1; }
           done
-          client=$(curl --fail --location --silent --show-error --max-time 20 "$BASE/assets/customer-portal.js?v=20261112-mobile-applicant")
+          client=$(curl --fail --location --silent --show-error --max-time 20 "$BASE/assets/customer-portal.js?v=20261226-email-otp")
           grep -Fq 'vorvan_customer_intake_profiles' <<< "$client"
           grep -Fq 'vorvan_customer_enquiries' <<< "$client"
           grep -Fq 'fictional' <<< "$client"
           grep -Fq 'Example A · 662' <<< "$client"
           grep -Fq 'Example B · 748' <<< "$client"
           grep -Fq 'state.engine.chooseCategory' <<< "$client"
-          grep -Fq 'const SMS_PROVIDER_READY=false' <<< "$client"
-          grep -Fq 'phone_confirmed_at' <<< "$client"
-          grep -Fq 'applicant_mobile_v1_2026_11_12' <<< "$client"
+          grep -Fq 'supabase.auth.signInWithOtp({email})' <<< "$client"
+          grep -Fq "supabase.auth.verifyOtp({email,token,type:'email'})" <<< "$client"
+          grep -Fq 'email_confirmed_at' <<< "$client"
+          grep -Fq 'contact_enquiry_v1_2026_11_11' <<< "$client"
           status=$(curl --location --silent --show-error --max-time 20 \
             -o /dev/null -w '%{http_code}' "$API/enquiries")
           [[ "$status" == "401" ]] || { echo "Customer owner-only Admin gateway exposed or unavailable: HTTP $status";exit 1; }

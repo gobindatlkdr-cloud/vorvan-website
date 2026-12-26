@@ -1,4 +1,4 @@
-/** No-data Applicant Profile preview plus SMS activation release gate. */
+/** No-data Applicant Profile preview plus email OTP release checks. */
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs");
 const read=path=>fs.readFileSync(path,"utf8");
@@ -23,11 +23,14 @@ for(const required of [
 assert.match(css,/\.vp-examples/);
 assert.match(css,/@media\(max-width:760px\)/);
 assert.match(login,/Applicant Login/);
-assert.match(login,/Kindly Login/);
-assert.match(portal,/const SMS_PROVIDER_READY=false/);
-assert.match(portal,/send\.disabled=!SMS_PROVIDER_READY/);
-assert.match(portal,/user\.phone_confirmed_at/);
-assert.match(portal,/\/auth\/v1\/verify/);
+assert.match(login,/Instant Email Verification Live/);
+assert.match(portal,/supabase\.auth\.signInWithOtp/);
+assert.match(portal,/supabase\.auth\.verifyOtp/);
+assert.match(portal,/user\.email_confirmed_at/);
+assert.match(html,/Verified email address/);
+assert.match(html,/Contact mobile number \(required\)/);
+assert.doesNotMatch(html,/Verified Mobile Number|SMS OTP activation/i);
+// These assertions cover the historic SMS setup document only.
 assert.match(doc,/MSG91/);
 assert.match(doc,/Twilio Verify/);
 assert.match(doc,/DLT/);
@@ -37,4 +40,4 @@ assert.match(doc,/vorvan_customer_enquiries/);
 assert.match(doc,/0 applicant profiles and 0 loan enquiries/);
 assert.match(doc,/Do not put API secrets in chat or public GitHub/);
 assert.doesNotMatch(html,/supabase\.co|sb_publishable_|sb_secret_/);
-console.log("PASS: read-only synthetic applicant preview, no scripts/network/PII and fail-closed real SMS provider activation");
+console.log("PASS: read-only synthetic applicant preview, no scripts/network/PII and separate inline email verification");
