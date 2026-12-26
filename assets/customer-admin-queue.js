@@ -49,8 +49,8 @@ export function mountCustomerOperations(root,context){
    const card=el("article","","coa-case");
    card.append(el("h4",profile.full_name||"Profile unavailable"));
    const grid=el("div","","coa-grid");
-   add(grid,info("Mobile",profile.phone),info("Mobile verification",profile.consent_version==="applicant_mobile_v1_2026_11_12"?"Phone OTP verified at signup":"Legacy self-reported"),
-    info("Contact email (not verified)",profile.email),
+   add(grid,info("Mobile (+91)",profile.phone),info("Mobile verification",profile.consent_version==="applicant_mobile_v1_2026_11_12"?"Phone OTP verified at signup":"Self-reported contact number"),
+    info(profile.consent_version==="contact_enquiry_v1_2026_11_11"?"Verified email at signup":"Contact email",profile.email),
     info("Father's name",profile.father_name),info("Address",profile.address_line),
     info("Town / Village",profile.locality),info("District",profile.district),
     info("State",profile.state_name),info("PIN",profile.postal_code),
@@ -78,8 +78,8 @@ export function mountCustomerOperations(root,context){
       item.loan_category.replaceAll("_"," ")),
     el("p","Enquiry "+item.id+" · "+item.status.replaceAll("_"," ")+" · "+new Date(item.created_at).toLocaleString()));
    const grid=el("div","","coa-grid");
-   add(grid,info("Mobile",profile?.phone),
-    info("Contact email (self-reported)",profile?.email),
+   add(grid,info("Mobile (+91)",profile?.phone),
+    info("Contact email",profile?.email),
     info("Father's name",profile?.father_name),
     info("Full address",profile?.address_line),
     info("Location",profile?.locality&&profile?.district&&profile?.postal_code?

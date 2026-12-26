@@ -15,6 +15,7 @@ const lang=$("[data-guide-language]"),topics=root.querySelector(".vv-chat-option
 const composer=root.querySelector(".vv-chat-row");
 const labels={
  en:{
+  login:"Enter the six-digit code from your email on the Applicant Login page. Never share the code in chat.",
   hello:"Hello 👋",intro:"I am Vyn, your support assistant. I am here to help you.",
   choose:"Please choose your language.",ready:"I'm here to help with VORVAN, direct LSP partnerships, lending APIs and support. Choose a topic or ask a question.",
   fallback:"Vyn's live guide is temporarily unavailable. Please email info@vorvan.co.in.",
@@ -22,6 +23,7 @@ const labels={
   topics:{partnership:"LSP partnership",api:"Lending API",credit:"Credit app",support:"Support",legal:"Legal",contact:"Emails"}
  },
  bn:{
+  login:"অ্যাপ্লিক্যান্ট লগইন পেজে ইমেইলে পাওয়া ছয় অঙ্কের কোডটি লিখুন। চ্যাটে কখনও কোডটি দেবেন না।",
   hello:"হ্যালো 👋",intro:"আমি Vyn, VORVAN-এর সাপোর্ট অ্যাসিস্ট্যান্ট। আপনাকে সাহায্য করতে এখানে আছি।",
   choose:"আপনার ভাষা নির্বাচন করুন।",ready:"VORVAN, সরাসরি LSP পার্টনারশিপ, লোন API বা সাপোর্ট সম্পর্কে জানতে নিচের অপশন বাছুন অথবা প্রশ্ন লিখুন।",
   fallback:"Vyn-এর লাইভ গাইড এখন কাজ করছে না। info@vorvan.co.in-এ মেইল করুন।",
@@ -29,6 +31,7 @@ const labels={
   topics:{partnership:"LSP পার্টনারশিপ",api:"লোন API",credit:"ক্রেডিট অ্যাপ",support:"সাপোর্ট",legal:"লিগ্যাল",contact:"ইমেইল"}
  },
  hi:{
+  login:"आवेदक लॉगिन पेज पर ईमेल से मिला छह अंकों का कोड डालें। चैट में कभी भी कोड साझा न करें।",
   hello:"नमस्ते 👋",intro:"मैं Vyn हूँ, VORVAN का सपोर्ट असिस्टेंट। मैं आपकी मदद के लिए यहाँ हूँ।",
   choose:"अपनी भाषा चुनें।",ready:"VORVAN, सीधे LSP पार्टनरशिप, लेंडिंग API और सहायता के लिए विषय चुनें या सवाल लिखें।",
   fallback:"Vyn की लाइव सहायता अभी उपलब्ध नहीं है। info@vorvan.co.in पर लिखें।",
@@ -151,6 +154,9 @@ async function ask(topic,message){
  if(busy||!languageSelected)return;
  const local=labels[lang.value]||labels.en;
  if(message&&looksSensitive(message)){add(local.privacy);return}
+ if(message&&/\blog\s*in\b|\bsign in\b|\botp\b|লগইন|ওটিপি|लॉगिन|ओटीपी/iu.test(message)){
+  add(local.login);return;
+ }
  busy=true;send.disabled=true;
  const data={language:lang.value};
  if(topic)data.topic=topic;
@@ -239,7 +245,7 @@ const locales={
  credit:"CIBIL স্কোর হল ঋণ পরিশোধের ইতিহাসের একটি সূচক। VORVAN এখন শিক্ষামূলক তথ্য দেয়, আসল ক্রেডিট রিপোর্ট বা স্কোর দেয় না।",
  education:"এডুকেশন লোন পড়াশোনার খরচ মেটাতে সাহায্য করতে পারে। VORVAN-এ এখন শুধু সাধারণ তথ্য পাওয়া যায়, ঋণের আবেদন বা অনুমোদন চালু নেই।",
  loan:"ব্যক্তিগত, ব্যবসায়িক ও শিক্ষা ঋণ সম্পর্কে সাধারণ তথ্য আমাদের ওয়েবসাইটে আছে। VORVAN ঋণদাতা নয়; আবেদন, সুদের অফার ও অনুমোদন চালু নেই।",
- login:"অ্যাপ্লিক্যান্ট লগইনের SMS OTP ব্যবস্থা এখনো চালু নয়। কোনো OTP বা ব্যক্তিগত তথ্য এখানে বলবেন না।",
+ login:"অ্যাপ্লিক্যান্ট লগইন পেজে ইমেইলে পাওয়া ছয় অঙ্কের কোডটি লিখুন। কোনো OTP বা ব্যক্তিগত তথ্য এখানে বলবেন না।",
  partner:"ব্যাংক ও এনবিএফসি পার্টনারশিপের জন্য ওয়েবসাইটের Partner With Us পেজ দেখুন। কোনো সক্রিয় ঋণদাতা সংযোগের দাবি করা হচ্ছে না।",
  support:"ওয়েবসাইটের সহায়তা বা অভিযোগের জন্য Contact পেজের সাপোর্ট ইমেইল ব্যবহার করুন। এখানে কোনো অভিযোগ নথিভুক্ত করা হয় না।",
  company:"VORVAN একটি নিবন্ধিত কোম্পানি, ডিজিটাল ক্রেডিট তথ্য প্রযুক্তি নিয়ে কাজ করছে। এটি ব্যাংক বা ঋণদাতা নয়।",
@@ -256,7 +262,7 @@ const locales={
  credit:"CIBIL स्कोर ऋण चुकाने के इतिहास का संकेत है। VORVAN अभी केवल शैक्षिक जानकारी देता है, वास्तविक क्रेडिट रिपोर्ट या स्कोर नहीं।",
  education:"शिक्षा ऋण पढ़ाई का खर्च पूरा करने में मदद कर सकता है। VORVAN पर अभी केवल सामान्य जानकारी है, ऋण आवेदन या स्वीकृति चालू नहीं है।",
  loan:"व्यक्तिगत, व्यवसाय और शिक्षा ऋण की सामान्य जानकारी वेबसाइट पर है। VORVAN ऋणदाता नहीं है; ऋण आवेदन, ब्याज ऑफर और स्वीकृति चालू नहीं हैं।",
- login:"आवेदक लॉगिन की SMS OTP सुविधा अभी सक्रिय नहीं है। यहाँ OTP या निजी जानकारी न बोलें।",
+ login:"आवेदक लॉगिन पेज पर ईमेल से मिला छह अंकों का कोड डालें। यहाँ OTP या निजी जानकारी न बोलें।",
  partner:"बैंक और एनबीएफसी साझेदारी के लिए Partner With Us पेज देखें। किसी सक्रिय ऋणदाता कनेक्शन का दावा नहीं किया जाता है।",
  support:"वेबसाइट सहायता या शिकायत के लिए Contact पेज पर सहायता ईमेल का उपयोग करें। यहाँ शिकायत दर्ज नहीं होती।",
  company:"VORVAN एक पंजीकृत कंपनी है जो डिजिटल क्रेडिट सूचना तकनीक विकसित कर रही है। यह बैंक या ऋणदाता नहीं है।",
@@ -273,7 +279,7 @@ const locales={
  credit:"A CIBIL score is an indicator of credit repayment history. VORVAN currently offers educational information, not actual credit reports or scores.",
  education:"Education loans can help fund studies. VORVAN currently provides general information only. Loan applications and approvals are not live.",
  loan:"General information about personal, business and education loans is on our website. VORVAN is not a lender. Applications, rate offers and approvals are not live.",
- login:"Applicant login SMS OTP activation is pending. Please do not share your OTP or personal details here.",
+ login:"Enter the six-digit code from your email on the Applicant Login page. Please do not share your OTP or personal details here.",
  partner:"For bank and NBFC partnership discussions, visit Partner With Us. No active lender connectivity is claimed.",
  support:"For website assistance or complaints, use the support email on the Contact page. This voice guide does not register complaints.",
  company:"VORVAN is a registered company developing digital credit information technology. It is not a bank or lender.",
