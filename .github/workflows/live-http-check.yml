@@ -142,7 +142,7 @@ jobs:
           [[ "$ready" == "1" ]] || { echo "FAIL: published registered company homepage/passport not observed";exit 1; }
           for asset in "experience.html" "readiness-passport.html" "vyn-coach-sandbox.html" \
             "admin.html" "assets/readiness-passport.js?v=20261111-registered-company" \
-            "assets/admin.js?v=20261227-score"; do
+            "assets/admin.js?v=20261227-recovery"; do
             status=$(curl --location --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' "$BASE/$asset")
             [[ "$status" == "200" ]] || { echo "$asset returned HTTP $status";exit 1; }
           done
@@ -194,7 +194,7 @@ jobs:
           grep -Fq 'PAN, Aadhaar' <<< "$page"
           for asset in "assets/customer-portal.js?v=20261227-score" \
             "assets/vendor/supabase-auth-2.121.0.js" "assets/customer-journey-engine.js" "assets/customer-portal.css?v=20261227-score" \
-            "assets/private-pdf.js" "assets/customer-admin-queue.js?v=20261227-score" "assets/admin.js?v=20261227-score"; do
+            "assets/private-pdf.js" "assets/customer-admin-queue.js?v=20261227-score" "assets/admin.js?v=20261227-recovery"; do
             code=$(curl --location --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' "$BASE/$asset")
             [[ "$code" == "200" ]] || { echo "$asset HTTP $code";exit 1; }
           done

@@ -51,7 +51,12 @@ for(const rule of [/incorporation pending/i,/pre[\s-]*incorporation/i])assert.do
 assert.match(admin,/incorporation_required:/,"backend vault approval lock preserved");
 assert.match(admin,/COI evidence pending vault verification/);
 assert.match(read("admin.html"),/id="mfa-form"/);
-assert.match(read("admin.html"),/assets\/admin\.js\?v=20261227-score/);
+assert.match(read("admin.html"),/id="forgot-open"/);
+assert.doesNotMatch(read("admin.html"),/signup-open|First time here/);
+assert.doesNotMatch(admin,/auth\("\/signup/);
+assert.match(admin,/create_user:false/);
+assert.match(admin,/recoveryStep!=="password"\|\|!state.access\|\|state.role!=="owner"/);
+assert.match(read("admin.html"),/assets\/admin\.js\?v=20261227-recovery/);
 assert.match(admin,/if\(!state\.access\|\|!\["owner","operator","auditor"\]\.includes\(validatedRole\)\)/);
 for(const source of [home,read("experience.html"),read("readiness-passport.html")]){
  assert.doesNotMatch(source,/Apply Now\s*<\/a>/i,"do not enable loan applications");
