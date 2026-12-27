@@ -7,6 +7,7 @@ const AUTH=API+"/auth/v1";
 const EDGE=API+"/functions/v1/admin-console";
 const COMPANY="admin@vorvan.co.in";
 const AREAS={
+ productLinks:["Partner Product Links","Manage direct lender applications for loans and credit cards."],
  overview:["Operations overview","Readiness, approvals and actions across the company"],
  partners:["Bank / NBFC Partners","Direct LSP and API collaboration; customer requests remain disabled"],
  ai:["AI Backend","Synthetic credit guidance status, security and deployment"],
@@ -363,6 +364,28 @@ function vaultPanel(parent){
 
 function infoPanel(area){
  const container=el("div","panel-grid");
+ if(area==="productLinks"){
+  const mount=el("section","pl-manager","Loading partner links…");
+  container.append(mount);
+  const token=state.access;
+  if(!token||state.role!=="owner"){mount.textContent="Verified owner MFA required.";return container}
+  const active=()=>state.area===area&&state.access===token&&state.role==="owner"&&mount.isConnected;
+  const table=async change=>{
+   if(!active())throw Error();
+   const endpoint=API+"/rest/v1/vorvan_partner_product_links?select=category,application_url,revision,updated_at";
+   const url=change?endpoint+"&category=eq."+encodeURIComponent(change.category)+"&revision=eq."+change.revision:endpoint;
+   const headers=authHeaders(true);
+   if(change)headers.prefer="return=representation";
+   const response=await fetch(url,{method:change?"PATCH":"GET",headers,credentials:"omit",cache:"no-store",
+    redirect:"error",signal:AbortSignal.timeout(12000),body:change?JSON.stringify({application_url:change.value}):undefined});
+   if(!response.ok||!active())throw Object.assign(Error(),{status:response.status});
+   return await response.json();
+  };
+  import("./admin-partner-links.js").then(mod=>{
+   if(active())return mod.manageLinks(mount,table,active);
+  }).catch(()=>{if(active())mount.textContent="Could not load partner link controls. Refresh to retry."});
+  return container;
+ }
  if(area==="ondc"){
   const mount=el("section","ondc-panel","Checking access…");
   container.append(mount);
@@ -385,7 +408,7 @@ function infoPanel(area){
   const notice=el("article","panel-box");
   append(notice,el("span","status","CONFIDENTIAL CUSTOMER DATA · OWNER MFA ONLY"),
    el("h2","","Applicant Profiles & Loan Enquiries"),
-   el("p","","Review incoming enquiries and respond manually. Obtain separate consent before a partner referral. Private PDFs are for report review only."));
+   el("p","","Reply in the applicant tracker or via support@vorvan.co.in. Use Partner Product Links for corporate applications. Never send private PDFs to lenders."));
   const mount=el("div","coa-mount","Checking owner role and loading confidential customer records…");
   container.append(notice,mount);
   const token=state.access,role=state.role;
@@ -393,7 +416,7 @@ function infoPanel(area){
    mount.textContent="Owner role with verified AAL2 MFA is required to view personal customer enquiries.";
    return container;
   }
-  import("./customer-admin-queue.js?v=20261227-score").then(mod=>{
+  import("./customer-admin-queue.js?v=20261227-partners").then(mod=>{
    if(state.area!=="customers"||state.access!==token||state.role!=="owner")return;
    const r=mod.mountCustomerOperations(mount,{role:"owner",accessToken:token});
    if(!r.ok){mount.textContent="Customer queue unavailable.";return;}
@@ -664,13 +687,16 @@ function institutionalInbox(container){
 
 function render(){
  closeCreditPanel();
+ const partnerTab=$("product-links-tab");
+ if(partnerTab)partnerTab.hidden=state.role!=="owner";
+ if(state.area==="productLinks"&&state.role!=="owner")state.area="overview";
  const creditButton=document.querySelector('#panel-nav [data-area="ondc"]');
  if(creditButton)creditButton.hidden=state.role!=="owner";
  if(state.area==="ondc"&&state.role!=="owner")state.area="overview";
  if(state.customerOpsDispose){state.customerOpsDispose();state.customerOpsDispose=null;}
  const [title,subtitle]=AREAS[state.area];$("page-title").textContent=title;$("page-subtitle").textContent=subtitle;$("panel-content").replaceChildren(infoPanel(state.area));$("new-task-toggle").disabled=state.role==="auditor";
  for(const b of document.querySelectorAll("#panel-nav button")){b.classList.toggle("selected",b.dataset.area===state.area)}
- const syntheticOnly=state.area==="readiness"||state.area==="governance"||state.area==="privacy"||state.area==="payments"||state.area==="adapters"||state.area==="customers"||state.area==="ondc";
+ const syntheticOnly=state.area==="readiness"||state.area==="governance"||state.area==="privacy"||state.area==="payments"||state.area==="adapters"||state.area==="customers"||state.area==="ondc"||state.area==="productLinks";
  $("new-task-toggle").hidden=syntheticOnly;document.querySelector(".worklist").hidden=syntheticOnly;
  $("task-area").value=syntheticOnly?"overview":state.area;if(!syntheticOnly)tasks();
 }

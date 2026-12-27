@@ -133,3 +133,22 @@
 .cp-report li{margin:10px 0}
 .cp-score-card .cp-kicker,.cp-pass .cp-kicker{color:var(--cp-wine)}
 .cp-history{scroll-margin-top:100px}
+/* Corporate lender handoff */
+.cp-journey-panel,.cp-history{scroll-margin-top:90px}
+.cp-product-choice,.cp-score-card>.cp-field{max-width:800px;margin:18px 0 8px}
+.cp-handoff{padding:20px;border:1px solid #e5c7d6;background:linear-gradient(115deg,#fff6fa,#fff);border-radius:16px;max-width:800px;margin:14px 0 22px;overflow-wrap:anywhere;line-height:1.55}
+.cp-handoff .cp-kicker{color:var(--cp-wine);letter-spacing:.12em}
+.cp-handoff h4{font-size:19px;line-height:1.35;color:var(--cp-deep);margin:6px 0 10px}
+.cp-handoff p{color:#65455b;font-size:14px;margin:0 0 12px}
+.cp-handoff p:last-child{margin-bottom:0}
+.cp-handoff small{display:block;color:#69435a;font-size:12px;line-height:1.6;margin-top:12px}
+.cp-handoff .cp-button{max-width:100%;white-space:normal}
+.cp-handoff .cp-feedback{margin:10px 0 0}
+.cp-score-card .cp-handoff,.cp-guide-card .cp-handoff{background:white;padding:16px;margin-bottom:8px}
+.cp-enquiry-form>h4{font-size:19px;margin:0}
+.cp-enquiry-form>p{margin:0;font-size:14px;color:#65455b}
+.cp-journey-panel>.cp-link+.cp-button{display:block}
+.cp-request-card,.cp-requests .cp-note{overflow-wrap:anywhere}
+.cp-requests>h4{margin:10px 0 0}
+.cp-requests>.cp-note{margin:0}
+@media(max-width:520px){.cp-handoff{padding:14px}.cp-handoff .cp-button{width:100%;padding:12px 9px}.cp-handoff h4{font-size:17px}}

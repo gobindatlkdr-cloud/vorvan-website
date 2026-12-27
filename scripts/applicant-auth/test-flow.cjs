@@ -56,6 +56,7 @@ async function exercise(browser,width){
     return respond([profile]);
    }
    const pass_type=price===19?"starter_19":"renewal_29";
+   if(pathname==="/rest/v1/rpc/vorvan_partner_destination"||pathname==="/rest/v1/rpc/vorvan_my_partner_history")return respond([]);
    if(pathname==="/rest/v1/rpc/vorvan_report_quota")return respond([{used:6+reports.length}]);
    if(pathname==="/rest/v1/rpc/vorvan_my_guide"){
     return respond([{guide:{score,tier:!score?0:score<700?1:score<750?2:3,can_enquire:score>=700,pass_type,price,

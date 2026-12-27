@@ -1,3 +1,4 @@
+import {applicationUrl,partnerHost,allowedReply} from "./partner-link-policy.js";
 import {AuthClient} from "./vendor/supabase-auth-2.121.0.js";
 import {downloadReport} from "./private-pdf.js";
 const products=[
@@ -300,7 +301,7 @@ function profileScreen(area){
  const consent=show("input");consent.type="checkbox";consent.id="applicant-data-consent";
  consent.required=!state.profile;
  if(!state.profile){
-  const label=show("label","I agree that VORVAN PRIVATE LIMITED may store my verified email address, contact mobile number, full name, father's name, address and occupation details to manage my account and respond to enquiries. Sending a loan enquiry and uploading a credit report each require separate consent.");
+  const label=show("label","I agree that VORVAN PRIVATE LIMITED may store my verified email address, contact mobile number, full name, father's name, address and occupation details to manage my account and respond through My enquiries or support@vorvan.co.in. Sending a loan enquiry and uploading a credit report each require separate consent.");
   label.setAttribute("for","applicant-data-consent");
   form.append(add(show("div","","cp-consent"),consent,label));
  }
@@ -357,17 +358,84 @@ function profileScreen(area){
  const actions=show("div","","cp-login-actions");
  if(state.profile)actions.append(button("Back to dashboard",()=>{state.view="home";state.phase="dashboard";draw()},"cp-link"));
  actions.append(button("Sign out",logout,"cp-link"));
- area.append(form,feedback,actions,notice("We use these details to manage your profile and respond to your enquiries. Email legal@vorvan.co.in to request a correction or deletion."));
+ area.append(form,feedback,actions,notice("We use these details to manage your profile and respond to your enquiries. Email support@vorvan.co.in to request a correction or deletion."));
 }
 
-function homePanel(area){
+function supportLink(){
+ const a=show("a","support@vorvan.co.in","cp-link");
+ a.href="mailto:support@vorvan.co.in";return a;
+}
+function partnerSlot(parent,select){
+ const slot=show("div","","cp-handoff");slot.setAttribute("aria-live","polite");
+ parent.append(slot);
+ let current=0;
+ async function check(){
+  const key=select.value,serial=++current,user=state.user;
+  const active=()=>slot.isConnected&&state.user===user&&serial===current&&key===select.value;
+  const address="/rest/v1/rpc/vorvan_partner_destination";
+  slot.replaceChildren(show("p","Checking direct application availability…"));
+  if(!productLabel(key)){slot.replaceChildren();return}
+  try{
+   const [item]=await request(address,"POST",{product:key});
+   if(!active())return;
+   if(!item){
+    slot.replaceChildren(show("p","No direct application link is available for "+productLabel(key)+" yet. You can still send a free enquiry to VORVAN."));return;
+   }
+   if(item.category!==key||!partnerHost(item.destination_host)||!Number.isSafeInteger(item.revision))throw Error();
+   const feedback=show("p","","cp-feedback");feedback.setAttribute("role","status");
+   const go=button("Continue to Lender Application ↗",async()=>{
+    if(!active()||state.busy||go.disabled)return;
+    go.disabled=true;feedback.textContent="Confirming the current destination…";
+    try{
+     const [fresh]=await request(address,"POST",{product:key,expected_revision:item.revision});
+     if(!active())return;
+     const url=applicationUrl(fresh?.application_url);
+     if(!url||fresh.category!==key||fresh.revision!==item.revision||fresh.destination_host!==item.destination_host||
+        url.hostname!==item.destination_host)throw Error();
+     // Keep the provider's corporate URL intact. No applicant details or session in the link.
+     const anchor=document.createElement("a");
+     anchor.href=url.href;anchor.rel="noopener noreferrer";anchor.referrerPolicy="no-referrer";anchor.target="_self";
+     feedback.textContent="Opening "+url.hostname+"…";anchor.click();
+    }catch{
+     if(active())slot.replaceChildren(show("p","This link or your access has changed. Refresh to check availability."),button("Check again",()=>draw(),"cp-link"));
+    }
+   });
+   slot.replaceChildren(show("span","DIRECT APPLICATION","cp-kicker"),
+    show("h4",productLabel(key)+" · "+item.destination_host),
+    show("p","You’re leaving VORVAN for an RBI-regulated lending partner. VORVAN PRIVATE LIMITED facilitates this introduction. The lender’s terms and privacy policy apply, and the lender decides approval."),
+    go,show("small","We record the product, destination domain and time in My enquiries. We don’t send your contact details, score or PDF to the lender. Complete the application on the lender’s site."),feedback);
+  }catch{
+   if(active())slot.replaceChildren(show("p","Direct application unavailable. Refresh to check your access or contact support."),supportLink());
+  }
+ }
+ select.addEventListener("change",check);check();
+}
+function partnerHistory(parent){
+ const user=state.user;
+ const list=show("div","","cp-requests");
+ parent.append(list);
+ request("/rest/v1/rpc/vorvan_my_partner_history").then(rows=>{
+  if(!list.isConnected||user!==state.user||!rows.length)return;
+  list.append(show("h4","Direct lender links"),notice("These entries record the latest link request for each product. Only the lender can confirm submission, status and approval."));
+  for(const row of rows){
+   if(!productLabel(row.category)||!partnerHost(row.destination_host))continue;
+   list.append(add(show("article","","cp-request-card"),show("span","LINK REQUESTED","cp-kicker"),
+    show("h4",productLabel(row.category)),show("p",row.destination_host+" · "+displayDate(row.requested_at)),
+    button("View product",()=>{state.selectedCategory=row.category;state.view="loans";draw()},"cp-link")));
+  }
+ }).catch(()=>{if(list.isConnected)list.append(notice("Could not load lender link history. Refresh my enquiries to try again."))});
+}
+function homePanel(area,g){
  const group=show("div","","cp-guide-grid");
  const apply=add(show("article","","cp-guide-card cp-intake-tile"),
   show("span","LOANS & CARDS","cp-kicker"),show("h3","What do you need?"),
-  show("p","Choose a product and share your requirements with our team."));
+  show("p","Choose your product to see direct application options or send a free enquiry."));
  const select=picker("Choose a product",products);
  select.value=state.selectedCategory||"personal";
- apply.append(field("Product",select),button("Apply / Check Eligibility",()=>{
+ apply.append(field("Product",select));
+ select.addEventListener("change",()=>{state.selectedCategory=select.value});
+ if(g.can_enquire&&g.score>=700)partnerSlot(apply,select);
+ apply.append(button(g.can_enquire?"Open enquiry form":"Apply / Check Eligibility",()=>{
   state.selectedCategory=select.value;state.view="loans";draw();
  }));
  const report=add(show("article","","cp-guide-card cp-intake-tile"),
@@ -377,7 +445,7 @@ function homePanel(area){
  group.append(apply,report);area.append(group,notice("All enquiries are free. Only lenders decide eligibility and approval."));
 }
 function loanPanel(area){
- area.append(add(show("div","","cp-panel-head"),show("span","MANUAL REVIEW","cp-eyebrow"),
+ area.append(add(show("div","","cp-panel-head"),show("span","APPLY OR ENQUIRE","cp-eyebrow"),
   show("h3","Loan & credit card enquiry"),
   show("p","Loan & Credit Card applications are reviewed by our team and facilitated through RBI-regulated Bank & NBFC partners.")));
  const form=show("form","","cp-form cp-enquiry-form");
@@ -399,10 +467,13 @@ function loanPanel(area){
  pin.value=state.profile.postal_code||"";pin.inputMode="numeric";pin.pattern="[1-9][0-9]{5}";
  for(const x of [product,amount,income,work,city,pin])x.required=true;
  const consent=show("input");consent.type="checkbox";consent.id="cp-enquiry-agree";consent.required=true;
- const label=show("label","I ask VORVAN to save my enquiry and profile details, review my requirements and contact me about this product. I understand this is a non-binding enquiry. I will confirm separately before my details are sent to a lender.");
+ const label=show("label","I ask VORVAN to save my enquiry and profile details, review my requirements and reply through My enquiries or support@vorvan.co.in. I understand this is a non-binding enquiry. I will confirm separately before my details are sent to a lender.");
  label.htmlFor=consent.id;
  const send=show("button","Submit enquiry →","cp-button");send.type="submit";
- form.append(field("Product",product),amountField,field("Monthly income (₹)",income),field("Employment type",work),
+ const choice=field("Product",product);
+ choice.classList.add("cp-product-choice");area.append(choice);
+ partnerSlot(area,product);
+ form.append(show("h4","Optional VORVAN enquiry"),show("p","Use this form for team assistance. A direct application does not require a VORVAN enquiry."),amountField,field("Monthly income (₹)",income),field("Employment type",work),
   field("City / town",city),field("PIN code",pin),add(show("div","","cp-consent"),consent,label),send);
  form.addEventListener("submit",async event=>{
   event.preventDefault();if(state.busy||!form.reportValidity()||!consent.checked)return;
@@ -451,6 +522,12 @@ function scorePanel(area,g){
  if(state.view!=="guide")summary.append(button(g.tier?"View CIBIL Guide":"Upload credit report PDF",()=>{state.view="guide";draw()},"cp-button cp-secondary"));
  else if(g.can_enquire)summary.append(button("Continue to Loan Enquiry",()=>{state.view="loans";draw()},"cp-button cp-secondary"));
  area.append(summary);
+ if(state.view==="guide"&&g.can_enquire&&g.score>=700){
+  const select=picker("Application product",products);
+  select.value=state.selectedCategory||"personal";
+  select.addEventListener("change",()=>{state.selectedCategory=select.value});
+  summary.append(field("Application product",select));partnerSlot(summary,select);
+ }
 }
 function teasers(entry){
  const list=show("ul","","cp-factors");
@@ -603,7 +680,7 @@ async function guidePanel(area,g,newId){
  }
  area.append(history);
  if(newId&&newId===g.reports[0]?.id){
-  history.scrollIntoView({block:"start"});
+  (g.can_enquire?area:history).scrollIntoView({block:"start"});
   showPass(area,g,g.reports[0]);
  }
  await refreshQuota();
@@ -617,7 +694,7 @@ async function loadRoute(area,newId){
   if(!g||!Array.isArray(g.reports)||![0,1,2,3].includes(g.tier))throw Error();
   area.replaceChildren();
   scorePanel(area,g);
-  if(state.view==="home")homePanel(area);
+  if(state.view==="home")homePanel(area,g);
   else if(state.view==="loans"&&g.can_enquire&&g.score>=700)loanPanel(area);
   else if(state.view==="guide"){
    if(g.expires_at){
@@ -639,19 +716,20 @@ document.addEventListener("visibilitychange",()=>{
 
 function requestsPanel(area){
  area.append(add(show("div","","cp-panel-head"),show("span","YOUR ENQUIRIES","cp-eyebrow"),
-  show("h3","Track your enquiries"),show("p","Your enquiries are saved in the secure database. The VORVAN team will review each request and can reply here.")));
+  show("h3","Track your enquiries"),show("p","VORVAN replies here and through its official support email. Never send a report, password or OTP by email.")));
  const refresh=button("Refresh my enquiries",async()=>{
   try{await loadEnquiries();draw();explain("Enquiry statuses refreshed.");}catch(e){fail(e,"Could not refresh enquiries.");}
  },"cp-button cp-secondary");
- area.append(refresh);
- if(!state.enquiries.length){area.append(notice("No enquiries submitted yet. Choose Loan enquiry to get started."));return;}
+ area.append(supportLink(),refresh);
+ partnerHistory(area);
+ if(!state.enquiries.length){area.append(notice("No VORVAN enquiries yet. Direct lender applications are separate."));return;}
  const items=show("div","","cp-requests");
  for(const q of state.enquiries){
   const category=productLabel(q.loan_category)||"Loan enquiry";
   const x=add(show("article","","cp-request-card"),show("span",category+" · "+q.status.replaceAll("_"," "),"cp-kicker"),
     show("h4",q.loan_amount?money(q.loan_amount)+" requested · "+q.city+" "+q.pin_code:q.enquiry_topic.replaceAll("_"," ")),
     show("p",q.message||"No additional message"),show("small","Reference: "+q.id+" · "+new Date(q.created_at).toLocaleDateString()));
-  if(q.staff_reply)x.append(add(show("div","","cp-staff-response"),show("strong","VORVAN manual response"),show("p",q.staff_reply)));
+  if(q.staff_reply)x.append(add(show("div","","cp-staff-response"),show("strong","VORVAN manual response"),show("p",allowedReply(q.staff_reply)?q.staff_reply:"Please contact support@vorvan.co.in for this update.")));
   items.append(x);
  }
  area.append(items);
@@ -659,7 +737,7 @@ function requestsPanel(area){
 function dashboard(area,newId){
  const top=show("div","","cp-session");
  top.append(add(show("div"),show("span","VERIFIED EMAIL · APPLICANT PROFILE SAVED","cp-kicker"),
-   show("h3","Welcome, "+state.profile.full_name),show("p",state.user.email+" · Contact mobile +91 "+state.profile.phone)));
+   show("h3","Welcome, "+state.profile.full_name),show("p",state.user.email+" · Updates in My enquiries")));
  top.append(button("Sign out",logout,"cp-button cp-secondary"));
  area.append(top);
  const nav=show("nav","","cp-tabs");nav.setAttribute("aria-label","Customer journey");

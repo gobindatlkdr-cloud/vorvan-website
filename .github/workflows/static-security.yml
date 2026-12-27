@@ -180,6 +180,8 @@ jobs:
         run: |
           deno test --allow-env backend/tests/vyn_credit_review.test.ts backend/tests/phonepe_checkout.test.ts
           node --check assets/private-pdf.js
+          node --check assets/partner-link-policy.js
+          node --check assets/admin-partner-links.js
       - name: Customer Auth portal and Admin operations source and type checks
         run: |
           node --check assets/customer-journey-engine.js
@@ -236,6 +238,9 @@ jobs:
             -f backend/migrations/20261226182857_live_intake_credit_reports.sql \
             -f backend/sandbox/live_intake_tests.sql \
             -f backend/migrations/20261227032036_score_guide_passes.sql \
-            -f backend/sandbox/score_guide_tests.sql
+            -f backend/sandbox/score_guide_tests.sql \
+            -f backend/migrations/20261227153212_partner_product_links.sql \
+            -f backend/sandbox/partner_product_links_tests.sql \
+            -f backend/security/check_partner_product_links.sql
           echo 'PASS: isolated customer contact profile, auth owner RLS, enquiry and atomic staff audit'
           echo 'PASS: isolated VOR-011 atomic audit and retry-key tests; no production Supabase access'

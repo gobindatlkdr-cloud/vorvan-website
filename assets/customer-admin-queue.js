@@ -1,3 +1,4 @@
+import {allowedReply} from "./partner-link-policy.js";
 import {downloadReport} from "./private-pdf.js";
 /** Restricted customer intake operations UI — owner AAL2 only, backend re-verifies.
  * Never place credentials or customer PII into logs, localStorage or demo fixtures.
@@ -150,7 +151,7 @@ export function mountCustomerOperations(root,context){
    const status=choose("Review status for "+item.id,STATUSES,item.status);
    const reply=el("textarea");reply.rows=3;reply.maxLength=500;reply.value=item.staff_reply||"";
    reply.setAttribute("aria-label","Manual customer response for "+item.id);
-   reply.placeholder="Manual informational response (no loan approval, sensitive identifiers or promises)";
+   reply.placeholder="Reply here or use support@vorvan.co.in. No phone numbers, outside links or promises.";
    const save=el("button","Save manual review");save.type="submit";
    if(item.status==="closed"){status.disabled=true;reply.disabled=true;save.disabled=true}
    controls.append(add(el("label"),el("span","Manual review status"),status),
@@ -158,6 +159,9 @@ export function mountCustomerOperations(root,context){
    controls.addEventListener("submit",async e=>{
     e.preventDefault();if(running)return;
     const answer=reply.value.trim();
+    if(!allowedReply(answer)){
+     feedback("Remove telephone numbers, outside links and personal contact details. Use only the dashboard or support@vorvan.co.in.");return;
+    }
     if(answer.length>500||/[<>\x00-\x1f]/.test(answer)||
       /[0-9]{12}|[A-Z]{5}[0-9]{4}[A-Z]/i.test(answer)){
      feedback("Remove sensitive numbers, PAN-like identifiers or markup from the response.");return;

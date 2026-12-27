@@ -34,6 +34,8 @@ Public partnership queries use the separate bank/NBFC institutional route. Staff
 
 ## Live enquiries and score-based Vyn guides (27 December 2026)
 
+[Partner Product Links, owner setup and disclosure](docs/partner-product-links.md) · [Partner link migration](backend/migrations/20261227153212_partner_product_links.sql)
+
 [Score routing and pass SQL](backend/migrations/20261227032036_score_guide_passes.sql) · [Deployment and owner testing](docs/score-guide.md) · [Read-only verification](backend/security/check_score_guide.sql)
 
 Earlier prerequisites — [SQL, Storage and deployment notes](docs/live-intake.md) · [Complete SQL](backend/migrations/20261226182857_live_intake_credit_reports.sql) · [Read-only verification](backend/security/check_live_intake.sql)
