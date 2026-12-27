@@ -107,7 +107,7 @@ Deno.test("Public customer page has strong no-real-CIBIL, no-payment and consent
  yes(client.includes("detectSessionInUrl:false")&&client.includes("persistSession:false"),"no URL or persisted session");
  yes(client.includes("vorvan_customer_intake_profiles"),"persist profile");
  yes(client.includes("vorvan_customer_enquiries"),"persist query");
- yes(client.includes("vyn-credit-review")&&!client.includes("score_viewed"),"independent upload and enquiry");
+ yes(client.includes("vyn-credit-review")&&client.includes("g.can_enquire&&g.score>=700"),"enquiry requires a readable qualifying score");
  yes(!client.includes("localStorage")&&!client.includes("refresh_token")&&client.includes("getUser(saved.token)"),"short tab handoff reverified, no persistent sign-in");
  yes(!client.includes("service_role")&&!client.includes("sb_secret_"),"no browser secrets");
  yes(admin.includes('if(area==="customers"){'),"owner queue in existing admin");

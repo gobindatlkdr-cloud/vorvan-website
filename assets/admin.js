@@ -15,7 +15,7 @@ const AREAS={
  payments:["Subscription & Payment (Sandbox)","Fictional three/six-month plans, simulated payment events, refunds and blocked checkout"],
  ondc:["ONDC Credit","Pre-production · Buyer app · FIS12 v2.0.0"],
  adapters:["Lender & Bureau API Mocks","Two fictional lender contracts, fixed bureau response fixtures, scoped offline adapter monitor"],
- customers:["Customer Profiles & Enquiries","Live enquiries, applicant profiles and private credit reports"],
+ customers:["Customer Profiles & Enquiries","Live enquiries, private reports and per-applicant guide tests"],
  readiness:["Readiness Operations (Sandbox)","Synthetic 30/60/90-day template queues, simulated role scopes and locked go-live gates"],
  support:["Support & Grievances","Issue tracking and business correspondence work queue"],
  security:["Security & Audit","Authentication controls, checks and administrative change history"],
@@ -393,7 +393,7 @@ function infoPanel(area){
    mount.textContent="Owner role with verified AAL2 MFA is required to view personal customer enquiries.";
    return container;
   }
-  import("./customer-admin-queue.js?v=20261227-intake").then(mod=>{
+  import("./customer-admin-queue.js?v=20261227-score").then(mod=>{
    if(state.area!=="customers"||state.access!==token||state.role!=="owner")return;
    const r=mod.mountCustomerOperations(mount,{role:"owner",accessToken:token});
    if(!r.ok){mount.textContent="Customer queue unavailable.";return;}

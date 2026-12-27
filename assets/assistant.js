@@ -242,7 +242,7 @@ const locales={
  silent:"এই ডিভাইসে বাংলা ভয়েস পাওয়া যায়নি। নিচে উত্তর পড়ুন।",
  privacy:"অনুগ্রহ করে ব্যক্তিগত তথ্য বলবেন না। সাধারণ প্রশ্ন করুন।",
  answers:{
- credit:"নিজের ক্রেডিট রিপোর্টের পিডিএফ দিয়ে বিনামূল্যে Vyn-এর পরামর্শ পেতে Applicant Login থেকে CIBIL Guide খুলুন। এখানে ব্যক্তিগত তথ্য দেবেন না।",
+ credit:"নিজের ক্রেডিট রিপোর্টের পিডিএফ দিয়ে বিনামূল্যে স্কোর পরীক্ষা ও গাইডের বিকল্প দেখতে Applicant Login থেকে CIBIL Guide খুলুন। এখানে ব্যক্তিগত তথ্য দেবেন না।",
  education:"শিক্ষা ঋণের জন্য Applicant Login থেকে Education Loan বেছে নিন। আমাদের টিম আপনার অনুরোধ দেখবে।",
  loan:"ঋণ বা ক্রেডিট কার্ডের জন্য Applicant Login থেকে অনুরোধ পাঠান। চূড়ান্ত সিদ্ধান্ত নেয় ঋণদাতা।",
  login:"অ্যাপ্লিক্যান্ট লগইন পেজে ইমেইলে পাওয়া ছয় অঙ্কের কোডটি লিখুন। কোনো OTP বা ব্যক্তিগত তথ্য এখানে বলবেন না।",
@@ -259,7 +259,7 @@ const locales={
  silent:"इस डिवाइस पर हिंदी आवाज़ उपलब्ध नहीं है। नीचे जवाब पढ़ें।",
  privacy:"कृपया निजी जानकारी न बोलें। केवल सामान्य सवाल पूछें।",
  answers:{
- credit:"अपनी क्रेडिट रिपोर्ट की पीडीएफ पर मुफ़्त मार्गदर्शन के लिए Applicant Login में CIBIL Guide खोलें। यहाँ निजी जानकारी न दें।",
+ credit:"अपनी क्रेडिट रिपोर्ट की पीडीएफ पर मुफ़्त स्कोर जाँच और गाइड के विकल्प देखने के लिए Applicant Login में CIBIL Guide खोलें। यहाँ निजी जानकारी न दें।",
  education:"शिक्षा ऋण के लिए Applicant Login में Education Loan चुनें। हमारी टीम अनुरोध की समीक्षा करेगी।",
  loan:"ऋण या क्रेडिट कार्ड के लिए Applicant Login से अनुरोध भेजें। अंतिम निर्णय ऋणदाता लेता है।",
  login:"आवेदक लॉगिन पेज पर ईमेल से मिला छह अंकों का कोड डालें। यहाँ OTP या निजी जानकारी न बोलें।",
@@ -276,7 +276,7 @@ const locales={
  silent:"No matching voice is available on this device. Read the reply below.",
  privacy:"Please do not speak personal details. Ask a general question only.",
  answers:{
- credit:"For free guidance on your own credit report PDF, open CIBIL Guide in Applicant Login. Do not put personal information in chat.",
+ credit:"For a free score check from your own credit report PDF and guide options, open CIBIL Guide in Applicant Login. Do not put personal information in chat.",
  education:"Choose Education Loan in Applicant Login to send your enquiry for team review.",
  loan:"Use Applicant Login to enquire about loans and credit cards. Our team reviews requests. Only lenders decide approval.",
  login:"Enter the six-digit code from your email on the Applicant Login page. Please do not share your OTP or personal details here.",

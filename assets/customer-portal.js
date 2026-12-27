@@ -1,5 +1,4 @@
 import {AuthClient} from "./vendor/supabase-auth-2.121.0.js";
-import {ROADMAP,ISSUES} from "./customer-journey-engine.js";
 import {downloadReport} from "./private-pdf.js";
 const products=[
  ["personal","Personal Loan"],["business","Business Loan"],["education","Education Loan"],
@@ -186,7 +185,7 @@ async function logout(){
 function loginScreen(area){
  area.classList.add("cp-auth-screen");
  const header=show("div","","cp-login-header");
- if(chosen||destination==="guide")header.append(show("span",chosen?productLabel(chosen):"Free credit report review","cp-kicker"));
+ if(chosen||destination==="guide")header.append(show("span",chosen?productLabel(chosen):"Credit report & guide","cp-kicker"));
  const form=show("form","","cp-form cp-login-form");
  const submit=show("button","","cp-button");submit.type="submit";
  if(!state.email){
@@ -372,10 +371,10 @@ function homePanel(area){
   state.selectedCategory=select.value;state.view="loans";draw();
  }));
  const report=add(show("article","","cp-guide-card cp-intake-tile"),
-  show("span","VYN · FREE REVIEW","cp-kicker"),show("h3","Understand your credit report"),
-  show("p","Get a plain-language review of payment history, card usage and past dues. No bureau lookup."),
-  button("Upload Credit Report PDF for Free AI Review",()=>{state.view="guide";draw()}));
- group.append(apply,report);area.append(group,notice("You can send an enquiry without uploading a report. Only lenders decide eligibility and approval."));
+  show("span","VYN · CREDIT GUIDE","cp-kicker"),show("h3","Understand your credit report"),
+  show("p","Check the score on your PDF for free. See your guide options and manage your uploads."),
+  button("Open CIBIL Guide",()=>{state.view="guide";draw()}));
+ group.append(apply,report);area.append(group,notice("All enquiries are free. Only lenders decide eligibility and approval."));
 }
 function loanPanel(area){
  area.append(add(show("div","","cp-panel-head"),show("span","MANUAL REVIEW","cp-eyebrow"),
@@ -424,58 +423,136 @@ function loanPanel(area){
   }catch(err){fail(err,"We could not confirm submission. Check My enquiries before trying again.");}
   finally{busy(false)}
  });
- area.append(form,notice("This form starts a team review. The lender makes the final decision. No fee or credit report is required."));
+ area.append(form,notice("This form starts a team review. The lender makes the final decision. There is no enquiry fee."));
 }
-function reviewCard(entry,expanded){
+const guidanceLabel="Educational Credit Awareness & Self-Improvement Guidance";
+const blocked="Your current score is below 700. Most banks and NBFCs require a 700+ score for unsecured loans. Use the 7-Day AI Guide to identify issues and improve your score first.";
+const optional="You are eligible to submit a loan enquiry! However, boosting your score to 750+ can unlock lower interest rates and better bank offers. Unlock the 7-Day AI Guide if you'd like a step-by-step improvement plan.";
+const feeNotice="One-time payment for 7 days access. No automatic recurring charges (No AutoPay).";
+const limits="700 is VORVAN’s enquiry threshold. Lenders set their own criteria. A guide cannot unlock a loan, guarantee a score increase or remove accurate records.";
+const priceLine=g=>(g.pass_type==="renewal_29"?"Renewal":"Starter pass")+" · "+money(g.price)+" (incl. GST) for 7 days";
+const displayDate=s=>new Date(s).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"short"})+" IST";
+let expiryTimer,accessDeadline=0;
+function manualHelp(){
+ const contact=show("a","Request free manual review","cp-link");
+ contact.href="mailto:support@vorvan.co.in?subject=Free%20manual%20review";
+ return add(show("div","","cp-help"),contact,notice("Contact support@vorvan.co.in if the score is missing or incorrect. Do not email reports, passwords, OTPs or ID numbers."));
+}
+function scorePanel(area,g){
+ const summary=show("article","","cp-score-card");
+ const score=Number.isInteger(g.score)?String(g.score):"No score yet";
+ const status=g.can_enquire?"Enquiries open":"Enquiries on hold";
+ summary.append(show("span","SCORE FROM YOUR PDF","cp-kicker"),show("h3",score+" · "+status));
+ if(!g.tier)summary.append(show("p","A readable score is required before regular loan or credit card enquiries. Upload your own report or request free manual review."));
+ else if(g.tier===1)summary.append(show("p",blocked));
+ else summary.append(show("p",g.tier===3?"Your review and guide are free for this report.":"Your loan enquiry is free. The 7-Day AI Guide is optional."));
+ summary.append(notice(limits));
+ if(!g.can_enquire)summary.append(manualHelp());
+ if(state.view!=="guide")summary.append(button(g.tier?"View CIBIL Guide":"Upload credit report PDF",()=>{state.view="guide";draw()},"cp-button cp-secondary"));
+ else if(g.can_enquire)summary.append(button("Continue to Loan Enquiry",()=>{state.view="loans";draw()},"cp-button cp-secondary"));
+ area.append(summary);
+}
+function teasers(entry){
+ const list=show("ul","","cp-factors");
+ for(const factor of entry.factors||[])list.append(show("li",factor));
+ if(!list.children.length)list.append(show("li","No specific negative factor identified in the readable text."));
+ return list;
+}
+function showPass(area,g,entry){
+ if(![1,2].includes(g.tier)||g.expires_at||entry.review||!area.isConnected)return;
+ const modal=show("dialog","","cp-pass");
+ modal.setAttribute("aria-labelledby","cp-pass-title");
+ const title=show("h3","7-Day AI Guide");title.id="cp-pass-title";
+ const actions=show("div","","cp-actions");
+ const status=show("p","","cp-feedback");status.setAttribute("role","status");
+ const policy=show("a","Refund & Cancellation Policy","cp-link");policy.href="refund-policy.html";policy.target="_blank";policy.rel="noopener";
+ const unlock=button("Unlock 7-Day Guide",async()=>{
+  unlock.disabled=true;status.textContent="Checking your pass price…";
+  try{
+   const response=await fetch(API+"/functions/v1/phonepe-checkout",{method:"POST",cache:"no-store",
+    headers:{apikey:PUB,authorization:"Bearer "+await access()},signal:AbortSignal.timeout(12000)});
+   const quote=await response.json();
+   if(!response.ok||quote.live!==false||quote.autopay!==false||quote.pass_type!==g.pass_type||
+    quote.amount_paise!==g.price*100||quote.currency!=="INR"||quote.duration_hours!==168||!quote.gst_included)throw Error();
+   title.textContent="7-Day AI Guide · Checkout";
+   status.textContent="PhonePe payments are currently disabled. No money has been taken. You can close this window.";
+   unlock.textContent="Payment unavailable";
+  }catch{status.textContent="Could not confirm this quote. Close and refresh access. No payment was taken.";unlock.disabled=false}
+ });
+ actions.append(unlock);
+ if(g.tier===2)actions.append(button("Skip & Continue to Loan Enquiry",()=>{modal.close();state.view="loans";draw()},"cp-button cp-secondary"));
+ actions.append(button("Close",()=>modal.close(),"cp-link"));
+ modal.append(show("span","YOUR SCORE · "+g.score,"cp-kicker"),title,show("p",g.tier===1?blocked:optional),
+  teasers(entry),show("p","Unlock the detailed breakdown and daily plan for this report and eligible re-uploads."),
+  show("strong",priceLine(g),"cp-price"),show("p",feeNotice),notice(guidanceLabel+". "+limits),policy,status,actions);
+ modal.addEventListener("close",()=>modal.remove(),{once:true});area.append(modal);modal.showModal();
+}
+function reviewCard(entry,expanded,g){
  const box=show("details","","cp-report");box.open=expanded;
  const review=entry.review;
- const ai=review.source==="gemini";
- box.append(show("summary",(ai?"Vyn AI review":"Credit guide")+" · "+new Date(entry.created_at).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})),
-  notice(ai?"AI educational guidance based on your uploaded PDF. No direct bureau pull. Check the original before acting.":"Vyn AI was unavailable. This educational checklist uses the entries we recognised in your PDF. No direct bureau pull."));
- for(const [i,title] of ["Repayment history","Credit utilisation","Overdue & days past due (DPD)"].entries()){
-  box.append(show("h4",title),show("strong",review.facts[i]),show("p",review.explanations[i]));
+ box.append(show("summary",(entry.score?"Score "+entry.score:"Earlier review")+" · "+displayDate(entry.created_at)));
+ if(review){
+  box.append(show("h4",guidanceLabel),notice(review.source==="gemini"?
+   "Vyn AI review based on your uploaded PDF. No direct bureau pull. Check the original before acting.":
+   "AI was unavailable. This educational checklist uses only recognised patterns in the PDF. No direct bureau pull."));
+  for(const [i,title] of ["Repayment history","Credit utilisation","Overdue & days past due (DPD)"].entries()){
+   box.append(show("h4",title),show("strong",review.facts[i]),show("p",review.explanations[i]));
+  }
+  const plan=show("ol");
+  const steps=["Match the report date and accounts against your records.",review.steps[0],
+   "List upcoming due dates and set payment reminders.",review.steps[1],
+   "Compare the balances and credit limits against recent statements.",review.steps[2],
+   "Track unresolved issues. Raise inaccuracies with the lender or bureau and keep the reference number."];
+  steps.forEach((step,i)=>plan.append(add(show("li"),show("strong","Day "+(i+1)+" · "),show("span",step))));
+  box.append(show("h4","Your 7-day plan"),plan,notice("Some entries may be missing or misread. "+limits));
+ }else{
+  box.append(teasers(entry),notice("Detailed review and daily plan locked. "+priceLine(g)+"."));
+  if([1,2].includes(g.tier)&&entry.id===g.reports[0]?.id)box.append(button("View 7-Day Guide options",()=>showPass(box,g,g.reports[0])));
  }
- const plan=show("ol");
- for(const step of review.steps)plan.append(show("li",step));
- box.append(show("h4","Your step-by-step plan"),plan,notice("Some entries may be missing or misread. No score increase or credit approval is guaranteed."),
-  button("Download my private PDF",async()=>{
-   const user=state.user;busy(true);
-   try{await downloadReport(API,PUB,await access(),user.id,entry.id,()=>state.user===user)}
-   catch{explain("Could not download your PDF. Sign in again and retry.")}
-   finally{busy(false)}
-  },"cp-button cp-secondary"));
+ if(entry.pdf_deleted_at)box.append(notice("Original PDF deleted. The score and review are retained."));
+ else box.append(add(show("div","","cp-actions"),button("Download my private PDF",async()=>{
+  const user=state.user;busy(true);
+  try{await downloadReport(API,PUB,await access(),user.id,entry.id,()=>state.user===user)}
+  catch{explain("Could not download your PDF. Sign in again and retry.")}
+  finally{busy(false)}
+ },"cp-button cp-secondary"),button("Delete My Uploaded PDF",async()=>{
+  if(state.busy||!window.confirm("Permanently delete this original PDF? The extracted score, review, enquiry rule and weekly usage will remain. See Privacy for full erasure requests."))return;
+  busy(true);
+  try{
+   const r=await fetch(API+"/functions/v1/vyn-credit-review/"+encodeURIComponent(entry.id),{method:"DELETE",cache:"no-store",
+    headers:{apikey:PUB,authorization:"Bearer "+await access()},signal:AbortSignal.timeout(30000)});
+   if(!r.ok||!(await r.json()).deleted)throw Error();
+   draw();explain("Original PDF deleted.");
+  }catch{explain("Deletion could not be confirmed. Refresh access and retry or contact support.")}
+  finally{busy(false)}
+ },"cp-link")));
  return box;
 }
-function guidePanel(area){
- area.append(add(show("div","","cp-panel-head"),show("span","CIBIL GUIDE · FREE","cp-eyebrow"),
-  show("h3","Upload Credit Report PDF for Free AI Review"),
-  show("p","Use your own text-based report from Paytm, PhonePe, OneScore or a credit bureau. Choose an unlocked PDF, up to 5 MB and 80 pages. Scans cannot be read. Never enter a PDF password here.")));
+async function guidePanel(area,g,newId){
+ area.append(add(show("div","","cp-panel-head"),show("span","CIBIL GUIDE · "+guidanceLabel,"cp-eyebrow"),
+  show("h3","Upload your credit report PDF"),
+  show("p","Choose your own unlocked, text-based PDF with a labelled credit score (up to 5 MB and 80 pages). Scans cannot be read. Never enter a PDF password here."),
+  show("p","Score checks and rechecks are free. Below 750, a 7-day pass covers detailed guidance and updated plans. ₹19 first time, ₹29 to renew, including GST. No AutoPay. Live payments are off.")));
+ if(g.expires_at)area.append(show("p",(g.test_access?"Owner test access · no charge":"Active guide pass")+" until "+displayDate(g.expires_at),"cp-quota"));
+ area.append(button("Refresh access",()=>draw(),"cp-link"));
  const quota=show("p","Checking your weekly allowance…","cp-quota");
  const form=show("form","","cp-form cp-upload");
  const pdf=show("input");pdf.type="file";pdf.accept="application/pdf,.pdf";pdf.required=true;
  const consent=show("input");consent.type="checkbox";consent.id="cp-report-consent";consent.required=true;
- const label=show("label","I am 18 or older. This is my own report. I consent to VORVAN storing the PDF and review privately and allowing its MFA-verified owner to review them. Vyn sends only predefined credit patterns to Google Gemini for educational guidance. No PDF, identity or exact financial figures are sent to Gemini.");
+ const label=show("label","I am 18 or older and this is my report. I consent to private storage and review by VORVAN’s MFA-verified owner. Vyn reads the score for enquiry routing and the report for guidance. Only predefined patterns go to Google Gemini. No PDF, identity, score or exact financial figures are sent to Gemini.");
  label.htmlFor=consent.id;
- const send=show("button","Review my PDF for free →","cp-button");send.type="submit";send.disabled=true;
+ const send=show("button","Review my PDF →","cp-button");send.type="submit";send.disabled=true;
  const policy=show("a","Privacy & deletion requests","cp-link");policy.href="privacy.html";policy.target="_blank";policy.rel="noopener noreferrer";
- const history=show("div","","cp-history");
  const progress=show("p","","cp-feedback");progress.setAttribute("role","status");
  form.append(quota,field("Your credit report PDF",pdf),add(show("div","","cp-consent"),consent,label),policy,send,progress);
- const user=state.user;
- async function refresh(){
+ async function refreshQuota(){
   try{
-   const [[usage],reports]=await Promise.all([request("/rest/v1/rpc/vorvan_report_quota"),request(
-    "/rest/v1/vorvan_credit_reports?select=id,created_at,review&user_id=eq."+encodeURIComponent(user.id)+"&order=created_at.desc&limit=30")]);
+   const [usage]=await request("/rest/v1/rpc/vorvan_report_quota");
    if(!usage||!Number.isInteger(usage.used))throw Error();
    quota.textContent=usage.used+" of 10 weekly reviews used · Resets Monday at midnight IST";
    send.disabled=usage.used>=10;pdf.disabled=send.disabled;
    if(send.disabled)quota.textContent+=" · Weekly limit reached";
-   history.replaceChildren();
-   if(reports.length)history.append(show("h3","Recent reviews"));
-   for(const [i,item] of reports.entries())history.append(reviewCard(item,i===0));
-  }catch{
-   send.disabled=true;quota.textContent="Could not load your allowance. Reopen CIBIL Guide or sign in again.";
-  }
+  }catch{send.disabled=true;quota.textContent="Could not load your allowance. Reopen CIBIL Guide or sign in again."}
  }
  form.addEventListener("submit",async e=>{
   e.preventDefault();if(state.busy||send.disabled||!consent.checked)return;
@@ -487,30 +564,78 @@ function guidePanel(area){
   progress.textContent="Reading your private report. Keep this page open…";
   try{
    const response=await fetch(API+"/functions/v1/vyn-credit-review",{method:"POST",cache:"no-store",
-    headers:{apikey:PUB,authorization:"Bearer "+await access(),"content-type":"application/pdf","x-report-consent":"pdf_review_v1"},
+    headers:{apikey:PUB,authorization:"Bearer "+await access(),"content-type":"application/pdf","x-report-consent":"score_guide_v2"},
     body:file,signal:AbortSignal.timeout(65000)});
    const result=await response.json();
    if(!response.ok||!result.id)throw {code:result.code,status:response.status};
-   pdf.value="";consent.checked=false;
-   progress.textContent=result.review.source==="gemini"?"Your free Vyn AI review is ready below.":"AI is unavailable. Your PDF-based guide is ready below.";
-   history.replaceChildren(reviewCard({...result,created_at:new Date()},true));
+   if(area.isConnected)draw(result.id);
   }catch(err){
    progress.textContent=({weekly_limit:"You’ve used all 10 slots this week. Try again on Monday.",
     invalid_pdf:"Choose a valid PDF up to 5 MB.",
-    unreadable_pdf:"No supported credit data could be read. Choose an unlocked, text-based credit report with payment history, utilisation or overdue figures.",
+    unreadable_pdf:"Choose an unlocked, text-based credit report or request free manual review.",
+    score_unclear:"We could not identify a single current score. Try a different report or request free manual review. Your last readable score is unchanged.",
     storage_failed:"The private upload failed. Check your remaining slots and contact support.",
     auth_required:"Please sign out and sign in again.",login_required:"Sign in again to upload."
    })[err.code]||"We could not confirm the review. Check recent reviews before trying again.";
-  }finally{await refresh();busy(false)}
+   await refreshQuota();
+  }finally{busy(false)}
  });
- area.append(form,history,notice("One slot is reserved when a readable upload is accepted, even if processing later fails. Use the original PDF to verify any findings."));
- const help=show("details","","cp-report");
- help.append(show("summary","How to check errors on your report"));
- for(const issue of ISSUES.slice(0,4))help.append(show("h4",issue.name),show("p",issue.next));
- for(const step of ROADMAP)help.append(show("h4","Day "+step.day+" · "+step.title),show("p",step.action));
- area.append(help);
- refresh();
+ area.append(form,notice("One weekly slot is reserved per accepted PDF even if processing later fails. Review your score before acting. You can delete the original PDF below."));
+ if(g.can_enquire)area.append(manualHelp());
+ const history=show("div","","cp-history");
+ if(g.reports.length)history.append(show("h3","Your reviews"));
+ for(const [i,item] of g.reports.entries())history.append(reviewCard(item,i===0,g));
+ if(g.reports.length===30){
+  let page=1;
+  const older=button("Show older reports",async()=>{
+   older.disabled=true;
+   try{
+    const [{guide:more}]=await request("/rest/v1/rpc/vorvan_my_guide?page_number="+page);
+    if(!area.isConnected)return;
+    if(g.expires_at!==more.expires_at||g.reports[0]?.id!==more.latest_id){draw();return}
+    for(const item of more.reports)history.insertBefore(reviewCard(item,false,g),older);
+    if(more.reports.length<30)older.remove();
+    page++;
+   }catch{explain("Could not load older reports. Refresh access and try again.")}
+   finally{older.disabled=false}
+  },"cp-link");
+  history.append(older);
+ }
+ area.append(history);
+ if(newId&&newId===g.reports[0]?.id){
+  history.scrollIntoView({block:"start"});
+  showPass(area,g,g.reports[0]);
+ }
+ await refreshQuota();
 }
+async function loadRoute(area,newId){
+ const user=state.user;
+ area.append(notice("Checking your latest report…"));
+ try{
+  const [{guide:g}]=await request("/rest/v1/rpc/vorvan_my_guide");
+  if(!area.isConnected||state.user!==user)return;
+  if(!g||!Array.isArray(g.reports)||![0,1,2,3].includes(g.tier))throw Error();
+  area.replaceChildren();
+  scorePanel(area,g);
+  if(state.view==="home")homePanel(area);
+  else if(state.view==="loans"&&g.can_enquire&&g.score>=700)loanPanel(area);
+  else if(state.view==="guide"){
+   if(g.expires_at){
+    const delay=Date.parse(g.expires_at)-Date.parse(g.server_time);
+    if(!(delay>0))throw Error();
+    accessDeadline=Date.now()+delay;
+    expiryTimer=setTimeout(()=>draw(),delay+100);
+   }
+   await guidePanel(area,g,newId);
+  }
+ }catch{
+  if(area.isConnected)area.replaceChildren(notice("Could not confirm your score and access. Please try again."),manualHelp(),button("Retry",()=>draw()));
+ }
+}
+document.addEventListener("visibilitychange",()=>{
+ if(!document.hidden&&accessDeadline&&Date.now()>=accessDeadline)draw();
+});
+
 
 function requestsPanel(area){
  area.append(add(show("div","","cp-panel-head"),show("span","YOUR ENQUIRIES","cp-eyebrow"),
@@ -531,7 +656,7 @@ function requestsPanel(area){
  }
  area.append(items);
 }
-function dashboard(area){
+function dashboard(area,newId){
  const top=show("div","","cp-session");
  top.append(add(show("div"),show("span","VERIFIED EMAIL · APPLICANT PROFILE SAVED","cp-kicker"),
    show("h3","Welcome, "+state.profile.full_name),show("p",state.user.email+" · Contact mobile +91 "+state.profile.phone)));
@@ -545,13 +670,12 @@ function dashboard(area){
  }
  area.append(nav);
  const section=show("section","","cp-journey-panel");
- if(state.view==="home")homePanel(section);
- else if(state.view==="guide")guidePanel(section);
- else if(state.view==="loans")loanPanel(section);
- else if(state.view==="requests")requestsPanel(section);
+ if(state.view==="requests")requestsPanel(section);
+ else loadRoute(section,newId);
  area.append(section);
 }
-function draw(){
+function draw(newId){
+ clearTimeout(expiryTimer);accessDeadline=0;
  if(!root)return;
  clearTimeout(resendTimer);explain("");
  document.body.classList.toggle("cp-authenticated",state.phase!=="login");
@@ -559,7 +683,7 @@ function draw(){
  const area=show("div","","cp-app-inner");
  if(state.phase==="login")loginScreen(area);
  else if(state.phase==="profile")profileScreen(area);
- else dashboard(area);
+ else dashboard(area,newId);
  if(!area.contains(feedback))area.append(feedback);
  root.append(area);
  if(state.phase==="login"&&state.email)root.querySelector('[autocomplete="one-time-code"]').focus();

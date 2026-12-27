@@ -52,7 +52,7 @@ export function makeReview(signals: Signals, ai?: unknown) {
     ]
   };
   const safe = (s: unknown) => typeof s === "string" && s.trim().length >= 12 && s.length <= 380 &&
-    !/[<>@₹\d\u0000-\u001f]|https?:|www\.|guarantee|approval|eligible|loan offer|send money|password|OTP|Aadhaar/i.test(s);
+    !/[<>@₹\d\u0000-\u001f]|https?:|www\.|guarantee|approval|eligible|loan offer|(?:remove|delete|erase|wipe|clear|eliminate).{0,60}(?:entr|record|histor|mark|late)|(?:will|surely|certainly).{0,60}(?:rise|boost|increase|improve|rais)|send money|password|OTP|Aadhaar/i.test(s);
   const obj = ai as {explanations?: unknown[],steps?: unknown[]};
   if (!obj || ![obj.explanations,obj.steps].every(v => Array.isArray(v) && v.length === 3 && v.every(safe))) return base;
   return {source:"gemini",facts,explanations:obj.explanations,steps:obj.steps};
@@ -65,7 +65,7 @@ export async function explain(signals: Signals, key: string, model: string, send
       method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
       signal:AbortSignal.timeout(20000),
       body:JSON.stringify({
-        systemInstruction:{parts:[{text:"You are Vyn, a credit education assistant in India. Explain the supplied anonymous pattern in plain English. Return explanations in this exact order: repayment markers, credit utilisation, overdue and days past due. Then give three ordered, practical improvement steps. Each string must be one short sentence, without numbering, digits, URLs or markup. Use only the supplied markers. Unclear means unknown, never clean. A marker may refer to just one account or a historical month. No personal or lender names, amounts, invented facts, score predictions, products, approval, or lending decisions."}]},
+        systemInstruction:{parts:[{text:"You are Vyn. Provide Educational Credit Awareness & Self-Improvement Guidance for adults in India. Never promise a score increase, loan terms or deletion of accurate records. Never suggest paying for a loan or changing accurate information. Explain the supplied anonymous pattern in plain English. Return explanations in this exact order: repayment markers, credit utilisation, overdue and days past due. Then give three ordered, practical improvement steps. Each string must be one short sentence, without numbering, digits, URLs or markup. Use only the supplied markers. Unclear means unknown, never clean. A marker may refer to just one account or a historical month. No personal or lender names, amounts, invented facts, score predictions, products, approval, or lending decisions."}]},
         contents:[{role:"user",parts:[{text:JSON.stringify(signals)}]}],
         generationConfig:{responseMimeType:"application/json",responseSchema:{type:"OBJECT",
           properties:{explanations:list,steps:list},required:["explanations","steps"]},maxOutputTokens:1800}

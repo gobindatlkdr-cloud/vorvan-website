@@ -32,9 +32,11 @@ The reference website for the November 2026 refresh was Credila, for navigation 
 
 Public partnership queries use the separate bank/NBFC institutional route. Staff perform normal admin work through approved access controls. Before any regulated financial feature is activated, independently verify incorporation documents and obtain all applicable lender/API, privacy, security, legal and owner approvals through separately reviewed changes and testing.
 
-## Live intake and free Vyn reviews (27 December 2026)
+## Live enquiries and score-based Vyn guides (27 December 2026)
 
-[SQL, Storage and deployment notes](docs/live-intake.md) · [Complete SQL](backend/migrations/20261226182857_live_intake_credit_reports.sql) · [Read-only verification](backend/security/check_live_intake.sql)
+[Score routing and pass SQL](backend/migrations/20261227032036_score_guide_passes.sql) · [Deployment and owner testing](docs/score-guide.md) · [Read-only verification](backend/security/check_score_guide.sql)
+
+Earlier prerequisites — [SQL, Storage and deployment notes](docs/live-intake.md) · [Complete SQL](backend/migrations/20261226182857_live_intake_credit_reports.sql) · [Read-only verification](backend/security/check_live_intake.sql)
 
 ### Applicant email OTP and contact profiles
 

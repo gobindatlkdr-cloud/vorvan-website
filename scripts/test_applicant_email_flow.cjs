@@ -9,7 +9,7 @@ const admin=read("assets/customer-admin-queue.js"),css=read("assets/customer-por
 const home=read("index.html"),privacy=read("privacy.html");
 assert.match(page,/Applicant Login/);assert.match(page,/Instant Email Verification Live/);
 assert.match(page,/script-src 'self'/);assert.match(page,/noindex,follow/);
-assert.match(page,/assets\/customer-portal\.js\?v=20261227-intake/);
+assert.match(page,/assets\/customer-portal\.js\?v=20261227-score/);
 assert.match(home,/Instant Email Verification Live/);
 for(const source of [page,client,home,privacy]){
  assert.doesNotMatch(source,/SMS_PROVIDER_READY|SMS provider activation pending|mobile OTP|SMS OTP/i);

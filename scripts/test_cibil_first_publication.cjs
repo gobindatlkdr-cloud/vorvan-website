@@ -15,7 +15,7 @@ assert.match(home,/id="vv-flow-title"/);
 assert.match(home,/id="cibil-guide"/);
 assert.match(home,/See a problem/);
 assert.match(home,/id="vv-loans-title"/);
-for(const text of ["CIBIL Guide","30 / 60 / 90-day","Unknown account","Education Loan","Personal Loan","Business Loan","Short-Term / Instant Micro Loan"]){
+for(const text of ["CIBIL Guide","7-day","Unknown account","Education Loan","Personal Loan","Business Loan","Short-Term / Instant Micro Loan"]){
  // The explicit unknown account issue lives in the customer journey; homepage markets it without capturing private records.
  if(text==="Unknown account")assert.match(home,/Unknown account/i);
  else assert.ok(home.includes(text),"missing homepage "+text);
@@ -23,7 +23,7 @@ for(const text of ["CIBIL Guide","30 / 60 / 90-day","Unknown account","Education
 assert.match(home,/Instant Email Verification Live/);
 assert.doesNotMatch(home,/Customer login and live bureau access remain disabled/);
 assert.match(customer,/id="customer-portal"/);
-assert.match(customer,/assets\/customer-portal\.js\?v=20261227-intake/);
+assert.match(customer,/assets\/customer-portal\.js\?v=20261227-score/);
 assert.match(customer,/connect-src https:\/\/kukfpsqujlutlgwndplh\.supabase\.co/);
 assert.match(customer,/script-src 'self'/);
 assert.match(customer,/noindex,follow/);
@@ -40,7 +40,13 @@ for(const field of ["loan_amount","monthly_income","employment_type","city","pin
 assert.match(js,/vyn-credit-review/);assert.match(js,/vorvan_report_quota/);
 assert.match(js,/sessionStorage\.removeItem/);
 assert.match(js,/getUser\(saved.token\)/);
-assert.doesNotMatch(js,/innerHTML|checkout|razorpay/i);
+assert.doesNotMatch(js,/innerHTML|api\.phonepe|PHONEPE_SALT|PHONEPE_CLIENT|razorpay/i);
+assert.match(js,/phonepe-checkout/);
+assert.match(js,/vorvan_my_guide/);
+assert.doesNotMatch(js,/rest\/v1\/vorvan_credit_reports/);
+assert.match(queue,/vorvan_owner_guide_test/);
+assert.match(customer,/refund-policy\.html/);
+assert.match(read("refund-policy.html"),/5–7 business days/);
 assert.match(queue,/vorvan-owner-intake/);
 assert.match(engine,/real_bureau_requests:0/);
 assert.match(engine,/real_loan_offers:0/);

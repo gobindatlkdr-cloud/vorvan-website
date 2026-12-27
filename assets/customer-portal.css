@@ -118,3 +118,18 @@
  .cp-session,.cp-session>div,.cp-gateway-form,.cp-journey-panel{min-width:0;overflow-wrap:anywhere}
  .cp-applicant-page .cp-authenticated .cp-wrap{min-width:0}
 }
+.cp-score-card,.cp-pass{border-radius:20px;padding:clamp(18px,3vw,28px);border:1px solid var(--cp-border);color:var(--cp-dark);overflow-wrap:anywhere}
+.cp-score-card{background:linear-gradient(135deg,#fff8fb,#fff);margin-bottom:24px}
+.cp-score-card h3,.cp-pass h3{font-size:clamp(22px,3vw,30px);margin:.3em 0;line-height:1.2;letter-spacing:-.035em}
+.cp-score-card>.cp-button,.cp-help,.cp-pass>.cp-link{margin-top:16px}
+.cp-help .cp-note{margin-top:6px;background:none;border:0;padding:0}
+.cp-pass{width:min(540px,calc(100vw - 28px));max-height:90dvh;overscroll-behavior:contain;box-shadow:0 22px 70px #28061640;font-size:14px}
+.cp-pass::backdrop{background:rgba(42,7,26,.6)}
+.cp-pass .cp-actions{display:grid;gap:10px}
+.cp-price{display:block;color:var(--cp-wine);font-size:18px}
+.cp-factors,.cp-report ol{padding-left:20px}
+.cp-factors{font-weight:700;color:var(--cp-wine)}
+.cp-report ol{list-style:none;padding-left:0}
+.cp-report li{margin:10px 0}
+.cp-score-card .cp-kicker,.cp-pass .cp-kicker{color:var(--cp-wine)}
+.cp-history{scroll-margin-top:100px}

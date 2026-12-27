@@ -142,7 +142,7 @@ jobs:
           [[ "$ready" == "1" ]] || { echo "FAIL: published registered company homepage/passport not observed";exit 1; }
           for asset in "experience.html" "readiness-passport.html" "vyn-coach-sandbox.html" \
             "admin.html" "assets/readiness-passport.js?v=20261111-registered-company" \
-            "assets/admin.js?v=20261227-intake"; do
+            "assets/admin.js?v=20261227-score"; do
             status=$(curl --location --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' "$BASE/$asset")
             [[ "$status" == "200" ]] || { echo "$asset returned HTTP $status";exit 1; }
           done
@@ -179,7 +179,7 @@ jobs:
             if grep -Fq 'href="customer.html"' <<< "$home" &&
                grep -Fq 'CIBIL EDUCATION' <<< "$home" &&
                grep -Fq 'id="cibil-guide"' <<< "$home" &&
-               grep -Fq 'assets/customer-portal.js?v=20261227-intake' <<< "$page"; then
+               grep -Fq 'assets/customer-portal.js?v=20261227-score' <<< "$page"; then
               ready=1;break
             fi
             echo "Customer publication pending ($attempt/24)"
@@ -192,20 +192,24 @@ jobs:
           grep -Fq 'Instant Email Verification Live' <<< "$page"
           grep -Fq 'Instant Email Verification Live' <<< "$home"
           grep -Fq 'PAN, Aadhaar' <<< "$page"
-          for asset in "assets/customer-portal.js?v=20261227-intake" \
-            "assets/vendor/supabase-auth-2.121.0.js" "assets/customer-journey-engine.js" "assets/customer-portal.css?v=20261227-intake" \
-            "assets/private-pdf.js" "assets/customer-admin-queue.js?v=20261227-intake" "assets/admin.js?v=20261227-intake"; do
+          for asset in "assets/customer-portal.js?v=20261227-score" \
+            "assets/vendor/supabase-auth-2.121.0.js" "assets/customer-journey-engine.js" "assets/customer-portal.css?v=20261227-score" \
+            "assets/private-pdf.js" "assets/customer-admin-queue.js?v=20261227-score" "assets/admin.js?v=20261227-score"; do
             code=$(curl --location --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' "$BASE/$asset")
             [[ "$code" == "200" ]] || { echo "$asset HTTP $code";exit 1; }
           done
-          client=$(curl --fail --location --silent --show-error --max-time 20 "$BASE/assets/customer-portal.js?v=20261227-intake")
+          client=$(curl --fail --location --silent --show-error --max-time 20 "$BASE/assets/customer-portal.js?v=20261227-score")
           grep -Fq 'vorvan_customer_intake_profiles' <<< "$client"
           grep -Fq 'vorvan_customer_enquiries' <<< "$client"
           grep -Fq 'vyn-credit-review' <<< "$client"
           grep -Fq 'manual_review_v1' <<< "$client"
+          grep -Fq 'vorvan_my_guide' <<< "$client"
+          grep -Fq 'phonepe-checkout' <<< "$client"
+          grep -Fq 'refund-policy.html' <<< "$home"
+          curl --fail --location --silent --show-error --max-time 20 "$BASE/refund-policy.html" | grep -F '5–7 business days' >/dev/null
           grep -Fq 'vorvan_report_quota' <<< "$client"
           grep -Fq 'customer.html?product=credit_card' <<< "$home"
-          for url in "$API/reports" "${API%/*}/vyn-credit-review"; do
+          for url in "$API/reports" "${API%/*}/vyn-credit-review" "${API%/*}/phonepe-checkout"; do
             [[ "$(curl -sS -o /dev/null --max-time 20 -w '%{http_code}' "$url")" == "401" ]]
           done
           grep -Fq 'supabase.auth.signInWithOtp({email})' <<< "$client"
