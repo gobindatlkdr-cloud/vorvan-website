@@ -1,3 +1,4 @@
+import {downloadReport} from "./private-pdf.js";
 /** Restricted customer intake operations UI — owner AAL2 only, backend re-verifies.
  * Never place credentials or customer PII into logs, localStorage or demo fixtures.
  */
@@ -18,16 +19,17 @@ export function mountCustomerOperations(root,context){
  if(!root||typeof root.replaceChildren!=="function"||
    !context||context.role!=="owner"||typeof context.accessToken!=="string"||
    context.accessToken.length<100)return {ok:false};
- let active=true;let entries=[];let profiles=[];let running=false;
+ let active=true;let entries=[];let profiles=[];let running=false;let reports=[];let revision=0;let pending=false;
  const pane=el("section","","coa-panel");
  const title=el("h2","Applicant Profiles & Loan Enquiries");
- const warning=el("p","Confidential customer contact records. Verified Owner / AAL2 MFA only. Non-binding loan information enquiries; no CIBIL scores, lending decisions or application records.");
+ const warning=el("p","Verified Owner / AAL2 MFA only. Review each enquiry manually. Do not send PDFs to partners.");
  const reload=el("button","Refresh customer profiles & enquiries");reload.type="button";
  const message=el("p","Loading owner-only customer records…","coa-status");
  message.setAttribute("role","status");message.setAttribute("aria-live","polite");
  const total=el("p","","coa-totals");const queue=el("div","","coa-queue");
  const roster=el("section","","coa-roster");roster.setAttribute("aria-label","Verified customer profile roster");
- add(pane,title,warning,reload,message,total,roster,queue);
+ const files=el("section","","coa-queue");
+ add(pane,title,warning,reload,message,total,queue,files,roster);
  root.replaceChildren(pane);
  async function api(path,method="GET",data=null){
   const response=await fetch(API+path,{method,cache:"no-store",headers:{
@@ -44,7 +46,7 @@ export function mountCustomerOperations(root,context){
  function render(){
   roster.replaceChildren();
   roster.append(el("h3","Applicant profiles · verified contact intake"));
-  roster.append(el("p",profiles.length+" visible recent customer contact profiles (maximum 80), including accounts without enquiries. Never stores CIBIL scores."));
+  roster.append(el("p",profiles.length+" visible recent customer contact profiles (maximum 80), including accounts without enquiries. Profile data is separate from uploaded reports."));
   for(const profile of profiles){
    const card=el("article","","coa-case");
    card.append(el("h4",profile.full_name||"Profile unavailable"));
@@ -69,8 +71,8 @@ export function mountCustomerOperations(root,context){
   }
   if(!profiles.length)roster.append(el("p","No verified customer contact profiles saved yet."));
   queue.replaceChildren();
-  queue.append(el("h3","Loan information enquiries · manual staff review"));
-  total.textContent=profiles.length+" customer profiles · "+entries.length+" recent enquiries (max 80 each). No credit scores stored.";
+  queue.append(el("h3","Live loan & card enquiries · manual review"));
+  total.textContent=profiles.length+" customer profiles · "+entries.length+" recent enquiries · "+reports.length+" private reports (max 80 each).";
   for(const item of entries){
    const profile=item.profile;
    const card=el("article","","coa-case");
@@ -96,6 +98,12 @@ export function mountCustomerOperations(root,context){
     info("Customer question",item.message||"No additional message"),
     info("Contact-consent version",profile?.consent_version),
     info("Contact-consent recorded",profile?.consent_accepted_at));
+   if(item.enquiry_consent==="manual_review_v1"){
+    add(grid,info(item.loan_category==="credit_card"?"Requested card limit":"Loan amount","₹"+Number(item.loan_amount).toLocaleString("en-IN")),
+     info("Monthly income","₹"+Number(item.monthly_income).toLocaleString("en-IN")),
+     info("Employment type",item.employment_type.replaceAll("_"," ")),info("Enquiry city / PIN",item.city+" · "+item.pin_code),
+     info("Enquiry consent","Manual review · separate confirmation required for lender sharing"));
+   }else grid.append(info("Record type","Earlier information enquiry"));
    card.append(grid);
    const controls=el("form","","coa-controls");
    const status=choose("Review status for "+item.id,STATUSES,item.status);
@@ -124,32 +132,115 @@ export function mountCustomerOperations(root,context){
     }catch(e){
      feedback(e.message==="stale_review_revision"?"This case changed. Refresh before trying again.":
       "Manual update was denied or unavailable. No approval was issued.");
-    }finally{running=false;save.disabled=false}
+    }finally{running=false;save.disabled=false;if(pending){pending=false;load(false,true)}}
    });
    card.append(controls);queue.append(card);
   }
-  if(!entries.length)queue.append(el("p","No customer loan information enquiries yet."));
+  if(!entries.length)queue.append(el("p","No loan or credit card enquiries yet."));
+  files.replaceChildren();
+  files.append(el("h3","Private credit reports"));
+  if(!reports.length)files.append(el("p","No recent reports."));
+  for(const report of reports){
+   const profile=profiles.find(p=>p.user_id===report.user_id)||entries.find(e=>e.user_id===report.user_id)?.profile;
+   const card=el("article","","coa-case");
+   const open=el("button","Download private PDF");open.type="button";
+   open.addEventListener("click",async()=>{
+    open.disabled=true;
+    try{await downloadReport(API.split("/functions/")[0],PUB,context.accessToken,report.user_id,report.id,()=>active)}
+    catch{if(active)feedback("PDF access denied or unavailable. Verify your MFA session.")}
+    finally{open.disabled=false}
+   });
+   card.append(el("h4",profile?.full_name||"Applicant "+report.user_id),
+    el("p",new Date(report.created_at).toLocaleString()+" · "+report.id),open);
+   files.append(card);
+  }
  }
- async function load(showProgress=true){
+ async function load(showProgress=true,automatic=false){
   if(!active||running&&showProgress)return;
+  if(automatic&&running){pending=true;return}
+  const current=++revision;
   if(showProgress)feedback("Loading verified owner queue…");
   try{
-   const [profileData,enquiryData]=await Promise.all([api("/profiles"),api("/enquiries")]);
-   if(!active)return;
+   const [profileData,enquiryData,reportData]=await Promise.all([api("/profiles"),api("/enquiries"),api("/reports").catch(()=>null)]);
+   if(!active||current!==revision)return;
    if(!profileData.ok||profileData.owner_only!==true||!Array.isArray(profileData.items)||
      !enquiryData.ok||enquiryData.owner_only!==true||!Array.isArray(enquiryData.items))
      throw Error("not_authorized");
-   profiles=profileData.items;entries=enquiryData.items;render();
+   const available=reportData?.ok&&reportData.owner_only===true&&Array.isArray(reportData.items);
+   const nextReports=available?reportData.items:[];
+   if(automatic&&running){pending=true;return}
+   if(automatic&&entries[0]?.id===enquiryData.items[0]?.id&&reports[0]?.id===nextReports[0]?.id&&
+    profiles[0]?.user_id===profileData.items[0]?.user_id)return;
+   // Do not lose an owner's in-progress manual response when a new case arrives.
+   const drafts=automatic?[...queue.querySelectorAll("form")].map((form,i)=>({
+    id:entries[i].id,version:entries[i].updated_at,status:form.querySelector("select").value,reply:form.querySelector("textarea").value
+   })):[];
+   profiles=profileData.items;entries=enquiryData.items;reports=nextReports;render();
+   if(!available)files.replaceChildren(el("p","Private report list unavailable. Refresh to retry."));
+   if(automatic){
+    queue.querySelectorAll("form").forEach((form,i)=>{
+     const old=drafts.find(d=>d.id===entries[i].id&&d.version===entries[i].updated_at);
+     if(old){form.querySelector("select").value=old.status;form.querySelector("textarea").value=old.reply}
+    });
+    feedback("New customer activity. The queue has been updated.");
+   }
    if(showProgress)feedback("Customer queue refreshed securely.");
   }catch(e){
-   if(!active)return;
-   entries=[];profiles=[];queue.replaceChildren();roster.replaceChildren();total.textContent="";
+   if(!active||current!==revision)return;
+   entries=[];profiles=[];reports=[];files.replaceChildren();queue.replaceChildren();roster.replaceChildren();total.textContent="";
    feedback("Unable to open confidential customer queue. Verify Owner MFA access and backend availability.");
   }
  }
  reload.addEventListener("click",()=>load());
  load();
+ const stop=watchQueue(context.accessToken,()=>load(false,true));
  return {ok:true,dispose:()=>{
-  active=false;entries=[];profiles=[];root.replaceChildren();
+  active=false;stop();entries=[];profiles=[];reports=[];root.replaceChildren();
  }};
+}
+
+// Only an empty change notification crosses this private channel. Every read
+// still goes through the existing server-side owner ACL, Auth and AAL2 guard.
+function watchQueue(token,refresh){
+ if(typeof window==="undefined"||!window.WebSocket)return ()=>{};
+ const topic="realtime:vorvan-owner-intake";
+ const endpoint=API.split("/functions/")[0].replace("https:","wss:")+"/realtime/v1/websocket?apikey="+encodeURIComponent(PUB)+"&vsn=1.0.0";
+ let socket,seq=0,connected=false,closed=false,lastPoll=Date.now(),heartbeat="";
+ function send(topic,event,payload){
+  const ref=String(++seq);
+  socket.send(JSON.stringify({topic,event,payload,ref}));return ref;
+ }
+ function connect(){
+  if(closed||document.hidden)return;
+  try{socket=new WebSocket(endpoint)}catch{return}
+  const current=socket;
+  current.onopen=()=>{
+   if(closed||current!==socket)return current.close();
+   send(topic,"phx_join",{config:{private:true,broadcast:{ack:false,self:false},presence:{enabled:false},postgres_changes:[]},access_token:token});
+  };
+  current.onmessage=e=>{
+   if(closed||current!==socket)return;
+   let msg;try{msg=JSON.parse(e.data)}catch{return}
+   if(msg.topic==="phoenix"&&msg.ref===heartbeat){heartbeat="";return}
+   if(msg.topic!==topic)return;
+   if(msg.event==="phx_reply"&&msg.payload?.status==="ok"){connected=true;refresh()}
+   else if(msg.event==="broadcast"&&msg.payload?.event==="refresh")refresh();
+   else if(["phx_error","phx_close","phx_reply"].includes(msg.event))current.close();
+  };
+  current.onclose=()=>{if(current===socket){connected=false;heartbeat=""}};
+ }
+ connect();
+ const timer=setInterval(()=>{
+  if(document.hidden||closed)return;
+  if(!connected&&Date.now()-lastPoll>=15000){lastPoll=Date.now();refresh()}
+  if(!socket||socket.readyState===3)connect();
+  else if(socket.readyState===1&&Date.now()-lastBeat>=20000){
+   if(heartbeat)socket.close();
+   else{heartbeat=send("phoenix","heartbeat",{});lastBeat=Date.now()}
+  }
+ },5000);
+ let lastBeat=Date.now();
+ const resume=()=>{if(!document.hidden&&!closed)refresh()};
+ document.addEventListener("visibilitychange",resume);
+ return ()=>{closed=true;clearInterval(timer);document.removeEventListener("visibilitychange",resume);socket?.close()};
 }

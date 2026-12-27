@@ -932,3 +932,19 @@ body{background:#fff;color:#342b37}
 @media(max-width:950px){.vv-credit-help-header{grid-template-columns:1fr;gap:33px}.vv-help-illustration{max-width:440px}.vv-help-grid{grid-template-columns:1fr 1fr}.vv-help-grid article:last-child{grid-column:1/-1}}
 @media(max-width:620px){.vv-credit-help{padding:56px 0}.vv-help-illustration{transform:none}.vv-help-grid{grid-template-columns:1fr}.vv-help-grid article:last-child{grid-column:auto}.vv-help-tile{padding:24px}}
 @media(prefers-reduced-motion:reduce){.vv-help-illustration{transform:none}}
+
+/* Product catalog */
+.vv-catalog,#cibil-guide{scroll-margin-top:125px}
+.vv-catalog .vv-loan-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:20px}
+.vv-catalog .vv-loan-card{grid-column:span 2;padding:26px;min-height:260px;scroll-margin-top:120px}
+.vv-catalog .vv-loan-card:nth-child(n+4){grid-column:span 3}
+.vv-catalog .vv-loan-card h3{font-size:clamp(22px,2vw,27px);margin:18px 0 12px}
+.vv-catalog .vv-loan-card h3 a{display:inline;font:inherit;color:inherit;letter-spacing:inherit}
+.vv-catalog .vv-loan-card p{margin-bottom:16px}
+.vv-catalog .vv-apply{align-self:flex-start;justify-content:space-between;gap:18px;color:white;background:#811441;padding:14px 18px;border-radius:12px;min-height:46px;line-height:1.35}
+.vv-catalog .vv-apply:hover{background:#601232;color:white;text-decoration:none}
+.vv-catalog .vv-loan-intro>p{max-width:490px}
+.vv-catalog .vv-disclosure-line{margin:24px 0 0}
+.vv-credit-help-header .vv-button{margin-top:20px;max-width:100%;white-space:normal;text-align:center}
+@media(max-width:900px){.vv-catalog .vv-loan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vv-catalog .vv-loan-card:nth-child(n){grid-column:span 1}.vv-catalog .vv-loan-card:last-child{grid-column:1/-1}}
+@media(max-width:600px){.vv-catalog .vv-loan-grid{grid-template-columns:1fr;gap:16px}.vv-catalog .vv-loan-card{min-height:auto;padding:22px}.vv-catalog .vv-apply{align-self:stretch}}

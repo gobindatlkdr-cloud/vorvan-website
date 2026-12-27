@@ -24,7 +24,7 @@ assert.equal(docs,15,"15 seeded compliance checklist documents");
 for(const p of ["index.html","about.html","partners.html","privacy.html","terms.html","contact.html","partner-desk.html","solutions.html"]){
  const h=fs.readFileSync(p,"utf8");
  assert.match(h,/Registered company/);
- assert.match(h,/No live loan, credit-bureau, KYC or payment services/);
+ assert.match(h,/Manual enquiry review · No direct bureau pull or payment gateway/);
 }
 assert.doesNotMatch(admin,/SUPABASE_SERVICE_ROLE_KEY|sb_secret_/);
 console.log("PASS: owner-confirmed registered company disclosure, 15 documents, private vault, owner MFA and frontend integration");

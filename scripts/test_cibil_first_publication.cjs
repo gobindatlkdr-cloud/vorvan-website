@@ -15,7 +15,7 @@ assert.match(home,/id="vv-flow-title"/);
 assert.match(home,/id="cibil-guide"/);
 assert.match(home,/See a problem/);
 assert.match(home,/id="vv-loans-title"/);
-for(const text of ["CIBIL Guide","30 / 60 / 90-day","Unknown account","Education Loan","Personal Loan","Business Loan","Short-Term Loan"]){
+for(const text of ["CIBIL Guide","30 / 60 / 90-day","Unknown account","Education Loan","Personal Loan","Business Loan","Short-Term / Instant Micro Loan"]){
  // The explicit unknown account issue lives in the customer journey; homepage markets it without capturing private records.
  if(text==="Unknown account")assert.match(home,/Unknown account/i);
  else assert.ok(home.includes(text),"missing homepage "+text);
@@ -23,7 +23,7 @@ for(const text of ["CIBIL Guide","30 / 60 / 90-day","Unknown account","Education
 assert.match(home,/Instant Email Verification Live/);
 assert.doesNotMatch(home,/Customer login and live bureau access remain disabled/);
 assert.match(customer,/id="customer-portal"/);
-assert.match(customer,/assets\/customer-portal\.js\?v=20261226-email-otp/);
+assert.match(customer,/assets\/customer-portal\.js\?v=20261227-intake/);
 assert.match(customer,/connect-src https:\/\/kukfpsqujlutlgwndplh\.supabase\.co/);
 assert.match(customer,/script-src 'self'/);
 assert.match(customer,/noindex,follow/);
@@ -33,17 +33,20 @@ assert.match(js,/supabase\.auth\.getUser/);
 assert.match(js,/email_confirmed_at/);
 assert.match(js,/\/rest\/v1\/vorvan_customer_intake_profiles/);
 assert.match(js,/\/rest\/v1\/vorvan_customer_enquiries/);
-assert.match(js,/state\.demoFixture/);
-assert.match(js,/demo_business/);
-assert.match(js,/Example A · 662/);
-assert.match(js,/Example B · 748/);
-assert.match(js,/state\.engine\.chooseCategory/);
-assert.match(js,/You may send a genuine information enquiry for any loan category/);
+assert.doesNotMatch(js,/ensureDemo|score_viewed|DEMO_PASSCODE|chooseCategory/);
+for(const field of ["loan_amount","monthly_income","employment_type","city","pin_code","enquiry_consent"]){
+ for(const source of [js,queue,edge])assert.ok(source.includes(field),field);
+}
+assert.match(js,/vyn-credit-review/);assert.match(js,/vorvan_report_quota/);
+assert.match(js,/sessionStorage\.removeItem/);
+assert.match(js,/getUser\(saved.token\)/);
+assert.doesNotMatch(js,/innerHTML|checkout|razorpay/i);
+assert.match(queue,/vorvan-owner-intake/);
 assert.match(engine,/real_bureau_requests:0/);
 assert.match(engine,/real_loan_offers:0/);
 assert.match(engine,/real_applications:0/);
 assert.match(engine,/real_subscriptions:0/);
-assert.doesNotMatch(js,/localStorage|sessionStorage|service_role|sb_secret_/);
+assert.doesNotMatch(js,/localStorage|refresh_token|service_role|sb_secret_/);
 assert.doesNotMatch(js,/\/rest\/v1\/loan_applications/);
 assert.match(sql,/alter table public\.vorvan_customer_intake_profiles enable row level security/);
 assert.match(sql,/alter table public\.vorvan_customer_enquiries enable row level security/);
@@ -65,8 +68,8 @@ assert.match(css,/\.vv-help-grid/);
 assert.match(css,/\.vv-help-illustration/);
 assert.match(customerCss,/\.cp-scenario-switch/);
 assert.match(customerCss,/\.cp-example-outcome/);
-assert.match(read("privacy.html"),/26 December 2026/);
-assert.match(read("terms.html"),/26 December 2026/);
+assert.match(read("privacy.html"),/27 December 2026/);
+assert.match(read("terms.html"),/27 December 2026/);
 assert.doesNotMatch(home,/href="admin\.html"/,"private admin must not appear in public navigation");
 assert.doesNotMatch(home,/Apply Now\s*<\/a>/i,"no loan application CTA");
-console.log("PASS: CIBIL-first marketing and email OTP-gated applicant profile, owner inbox and fictional score separation");
+console.log("PASS: CIBIL-first marketing and email OTP-gated applicant profile, owner inbox and live enquiries and credit report guide");

@@ -9,7 +9,7 @@ const admin=read("assets/customer-admin-queue.js"),css=read("assets/customer-por
 const home=read("index.html"),privacy=read("privacy.html");
 assert.match(page,/Applicant Login/);assert.match(page,/Instant Email Verification Live/);
 assert.match(page,/script-src 'self'/);assert.match(page,/noindex,follow/);
-assert.match(page,/assets\/customer-portal\.js\?v=20261226-email-otp/);
+assert.match(page,/assets\/customer-portal\.js\?v=20261227-intake/);
 assert.match(home,/Instant Email Verification Live/);
 for(const source of [page,client,home,privacy]){
  assert.doesNotMatch(source,/SMS_PROVIDER_READY|SMS provider activation pending|mobile OTP|SMS OTP/i);
@@ -58,7 +58,7 @@ assert.match(admin,/Applicant profiles · verified contact intake/);
 assert.match(edge,/claims\.aal!=="aal2"/);
 assert.match(edge,/rows\[0\]\?\.admin_role!=="owner"/);
 assert.match(edge,/real_credit_scores:0/);
-assert.doesNotMatch(client,/localStorage|sessionStorage|service_role|sb_secret_/);
+assert.doesNotMatch(client,/localStorage|refresh_token|service_role|sb_secret_/);
 assert.doesNotMatch(client,/\/rest\/v1\/loan_applications/);
 assert.match(privacy,/father's name/);
 assert.match(home,/href="customer\.html" class="vv-customer-cta"/);

@@ -1,4 +1,4 @@
-/** Owner-only real customer contact roster: no reports, no customer data in public demo. */
+/** Owner-only real customer contact roster: separate private reports, no customer data in public demo. */
 function yes(x:unknown,message="assert"){if(!x)throw Error(message);}
 function equal(a:unknown,b:unknown,message="assert"){if(a!==b)throw Error(message+": "+String(a)+" != "+String(b));}
 class Node {
@@ -51,8 +51,8 @@ Deno.test("Only Owner can mount confidential profile roster and list is not made
   yes(calls.some(x=>x.endsWith("/profiles")),"owner profile route");
   yes(calls.some(x=>x.endsWith("/enquiries")),"owner enquiry route");
   yes(all(root).some(x=>x.textContent==="Fictional Person"),"account visible even without enquiries");
-  yes(all(root).some(x=>x.textContent==="No customer loan information enquiries yet."),"enquiry list separate");
-  yes(all(root).some(x=>x.textContent.includes("No credit scores stored.")),"explicit separation");
+  yes(all(root).some(x=>x.textContent==="No loan or credit card enquiries yet."),"enquiry list separate");
+  yes(all(root).some(x=>x.textContent.includes("private reports (max 80 each).")),"explicit separation");
   const dispose=(mount as {dispose?:()=>void}).dispose;
   if(typeof dispose!=="function")throw Error("missing dispose");
   dispose();

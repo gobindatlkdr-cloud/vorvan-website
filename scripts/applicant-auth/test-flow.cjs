@@ -11,7 +11,8 @@ const token="synthetic-browser-session";
 async function exercise(browser,width){
  const page=await browser.newPage({viewport:{width,height:870},serviceWorkers:"block"});
  page.setDefaultTimeout(5000);
- const errors=[],sends=[],verifications=[],writes=[];
+ const errors=[],sends=[],verifications=[],writes=[],enquiries=[],reports=[];
+ const reportId="00000000-0000-4000-8000-000000000006";
  let profile=null,confirmed=false,reads=0,throttle=true;
  page.on("pageerror",err=>errors.push(err.message));
  await page.route("**/*",async route=>{
@@ -21,12 +22,12 @@ async function exercise(browser,width){
   }});
   try{
    if(url.origin===site){
-    assert.match(pathname,/^\/(customer\.html|assets\/[a-zA-Z0-9./-]+)$/);
+    assert.match(pathname,/^\/(customer\.html|index\.html|solutions\.html|assets\/[a-zA-Z0-9./-]+)$/);
     return route.fulfill({path:path.join(root,pathname)});
    }
    assert.equal(url.origin,api);
    assert.match(req.headers().apikey,/^sb_publishable_/);
-   const body=req.postDataJSON();
+   const body=req.headers()["content-type"]==="application/pdf"?null:req.postDataJSON();
    if(pathname==="/auth/v1/otp"){
     assert.equal(req.method(),"POST");assert.equal(url.search,"");
     assert.equal(body.email,email);assert.equal(body.phone,undefined);
@@ -54,9 +55,30 @@ async function exercise(browser,width){
     profile={...profile,...body};
     return respond([profile]);
    }
+   if(pathname==="/rest/v1/rpc/vorvan_report_quota")return respond([{used:reports.length?10:9}]);
+   if(pathname==="/rest/v1/vorvan_credit_reports"){
+    assert.equal(url.searchParams.get("user_id"),"eq."+user.id);return respond(reports);
+   }
+   if(pathname==="/functions/v1/vyn-credit-review"){
+    assert.equal(req.headers()["x-report-consent"],"pdf_review_v1");
+    assert.equal(req.postDataBuffer().toString(),"%PDF-1.7 synthetic");
+    const review={source:"gemini",facts:["Payment entry","High utilisation","Past dues"],explanations:["Check your history.","Compare limits.","Check dates."],steps:["Contact lender","Review statements","Check next update"]};
+    reports.push({review,id:reportId,created_at:new Date().toISOString()});
+    return respond(reports[0],201);
+   }
+   if(pathname==="/storage/v1/object/authenticated/credit-reports/"+user.id+"/"+reportId+".pdf")
+    return route.fulfill({status:200,headers:{"access-control-allow-origin":site,"content-type":"application/pdf"},body:"%PDF-1.7 synthetic"});
    assert.equal(pathname,"/rest/v1/vorvan_customer_enquiries");
+   if(req.method()==="POST"){
+    assert.equal(body.user_id,user.id);assert.equal(body.enquiry_consent,"manual_review_v1");
+    assert.equal(body.loan_amount,25000);assert.equal(body.monthly_income,12000);
+    assert.equal(body.pin_code,"736135");assert.equal(body.city,"Sample Town");assert.equal(body.employment_type,"salaried");
+    assert(!("status" in body));assert(!("staff_reply" in body));
+    const entry={...body,id:"sample-case",status:"received",created_at:new Date().toISOString()};
+    enquiries.unshift(entry);return respond([entry],201);
+   }
    assert.equal(req.method(),"GET");assert.equal(url.searchParams.get("user_id"),"eq."+user.id);
-   return respond([]);
+   return respond(enquiries);
   }catch(error){errors.push(error.message);return route.abort()}
  });
  const button=name=>page.getByRole("button",{name});
@@ -71,7 +93,7 @@ async function exercise(browser,width){
  };
  const noOverflow=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  try{
-  await page.goto(site+"/customer.html#access_token=ignored&refresh_token=ignored");
+  await page.goto(site+"/customer.html?product=business#access_token=ignored&refresh_token=ignored");
   await address.waitFor();assert.equal(await phone.count(),0);assert.equal(reads,0);
   await address.fill(email);await button(/Send email OTP/).click();
   await page.getByText(/Too many attempts/).waitFor();assert.equal(await code.count(),0);
@@ -102,6 +124,8 @@ async function exercise(browser,width){
   await button(/Submit Applicant/).click();
   await button("My details").waitFor();
   assert.equal(writes.length,1);
+  assert.equal(await page.getByLabel("Product",{exact:true}).inputValue(),"business");
+  await noOverflow();
   assert.equal(profile.user_id,user.id);assert.equal(profile.email,email);
   assert.equal(profile.phone,"9000000005");assert.equal(profile.consent_version,"contact_enquiry_v1_2026_11_11");
   assert.equal(profile.full_name,"Sample Applicant");assert.equal(profile.father_name,"Sample Parent");
@@ -117,10 +141,35 @@ async function exercise(browser,width){
   await button("Sign out").click();await address.waitFor();await send();await enter("012345");
   await button("My details").waitFor();assert.equal(writes.length,2);
   assert.equal(new URL(page.url()).pathname,"/customer.html");
-  assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
+  await noOverflow();
+  const sameTab=await page.evaluate(()=>[localStorage.length,sessionStorage.length,sessionStorage.getItem("vorvan-applicant-return")]);
+  assert.deepEqual(sameTab.slice(0,2),[0,1]);
+  assert.deepEqual(Object.keys(JSON.parse(sameTab[2])).sort(),["token","until"]);
+  for(const product of ["credit_card","short_term","business","education","personal"]){
+   await page.goto(site+"/customer.html?product="+product);
+   assert.equal(await page.getByLabel("Product",{exact:true}).inputValue(),product);
+   await page.getByLabel(/Loan amount|Requested card limit/).fill("25000");
+   await page.getByLabel(/Monthly income/).fill("12000");
+   const before=enquiries.length;
+   await button("Submit enquiry").click();assert.equal(enquiries.length,before);
+   await page.locator("#cp-enquiry-agree").check();await button("Submit enquiry").click();
+   await page.getByText(/Enquiry received/).waitFor();
+   assert.equal(enquiries[0].loan_category,product);await noOverflow();
+  }
+  await button("CIBIL Guide").click();
+  await page.getByText(/9 of 10/).waitFor();
+  await page.locator('input[type=file]').setInputFiles({name:"test.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.7 synthetic")});
+  await button("Review my PDF").click();assert.equal(reports.length,0);
+  await page.locator("#cp-report-consent").check();await button("Review my PDF").click();
+  await page.getByText("High utilisation").waitFor();await page.getByText(/Weekly limit reached/).waitFor();
+  assert(await button("Review my PDF").isDisabled());await noOverflow();
+  const [download]=await Promise.all([page.waitForEvent("download"),button("Download my private PDF").click()]);
+  assert(download.suggestedFilename().endsWith(".pdf"));
+  if(process.env.VORVAN_SCREEN_DIR)await page.screenshot({path:process.env.VORVAN_SCREEN_DIR+"/review-"+width+".png",fullPage:true});
   await button("Sign out").click();await address.waitFor();assert(!(await page.locator("body").innerText()).includes(email));
+  assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
   assert.deepEqual(errors,[]);
-  console.log("PASS: inline OTP, unconfirmed user rejected, consent, one-time mobile, edit, return and logout at "+width+"px");
+  console.log("PASS: inline OTP, unconfirmed user rejected, consent, one-time mobile, edit, product deep links, five enquiries, consented review, private download, limit and logout at "+width+"px");
  }catch(e){console.error(errors,await page.locator(".cp-feedback").allTextContents());throw e}
  finally{await page.close()}
 }

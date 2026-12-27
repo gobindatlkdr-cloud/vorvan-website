@@ -126,9 +126,20 @@ Deno.serve(async(req:Request)=>{
   return json(req,200,{ok:true,owner_only:true,items:profiles,limited_to:80,
    real_credit_scores:0,credit_reports:0,lender_applications:0});
  }
+ if(req.method==="GET"&&route==="/reports"){
+  // The caller must pass both the owner guard above and the live RLS session check.
+  const reports=await fetch(URL+"/rest/v1/vorvan_credit_reports?select=id,user_id,created_at&status=eq.ready&order=created_at.desc&limit=80",{
+   headers:{authorization:req.headers.get("authorization")!,apikey:Deno.env.get("SUPABASE_ANON_KEY")!},
+   cache:"no-store",signal:AbortSignal.timeout(7000)
+  }).catch(()=>null);
+  if(!reports?.ok)return deny(req,503,"reports_unavailable");
+  const items=await reports.json();
+  if(!Array.isArray(items))return deny(req,503,"invalid_reports");
+  return json(req,200,{ok:true,owner_only:true,items});
+ }
  if(req.method==="GET"&&route==="/enquiries"){
   const q=await service("/rest/v1/vorvan_customer_enquiries?select="+
-   "id,user_id,loan_category,enquiry_topic,message,status,staff_reply,created_at,updated_at"+
+   "id,user_id,loan_category,enquiry_topic,message,loan_amount,monthly_income,employment_type,city,pin_code,enquiry_consent,status,staff_reply,created_at,updated_at"+
    "&order=created_at.desc&limit=80");
   if(!q?.ok)return deny(req,503,"enquiry_queue_unavailable");
   const enquiries=await q.json();
