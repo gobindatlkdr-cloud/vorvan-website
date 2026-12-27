@@ -26,7 +26,7 @@ PUBLIC_SEO_PAGES = {
     "index.html", "partners.html", "lsp-api-integration.html",
     "lender-api-readiness.html", "institutional-partnership-brief.html",
     "partner-desk.html", "solutions.html", "about.html",
-    "contact.html", "experience.html", "privacy.html", "terms.html",
+    "contact.html", "experience.html", "privacy.html", "terms.html", "refund-policy.html",
 }
 
 LINKEDIN_FOOTER_PAGES = {"index.html", "partners.html", "institutional-partnership-brief.html"}
@@ -177,7 +177,7 @@ try:
         for p in PUBLIC_SEO_PAGES
     }
     if len(locs) != len(expected) or set(locs) != expected:
-        issue("sitemap.xml: URLs must match the 12 public canonical pages")
+        issue("sitemap.xml: URLs must match the 13 public canonical pages")
 except (ET.ParseError, OSError) as exc:
     issue(f"sitemap.xml: invalid XML or missing sitemap: {exc}")
 

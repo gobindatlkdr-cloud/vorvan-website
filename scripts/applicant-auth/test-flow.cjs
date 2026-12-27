@@ -13,7 +13,7 @@ async function exercise(browser,width){
  page.setDefaultTimeout(5000);
  const errors=[],sends=[],verifications=[],writes=[],enquiries=[],reports=[];
  const reportId="00000000-0000-4000-8000-000000000006";
- let profile=null,confirmed=false,reads=0,throttle=true;
+ let score=750,testAccess=false,price=19,profile=null,confirmed=false,reads=0,throttle=true;
  page.on("pageerror",err=>errors.push(err.message));
  await page.route("**/*",async route=>{
   const req=route.request(),url=new URL(req.url()),pathname=url.pathname;
@@ -55,16 +55,28 @@ async function exercise(browser,width){
     profile={...profile,...body};
     return respond([profile]);
    }
-   if(pathname==="/rest/v1/rpc/vorvan_report_quota")return respond([{used:reports.length?10:9}]);
-   if(pathname==="/rest/v1/vorvan_credit_reports"){
-    assert.equal(url.searchParams.get("user_id"),"eq."+user.id);return respond(reports);
+   const pass_type=price===19?"starter_19":"renewal_29";
+   if(pathname==="/rest/v1/rpc/vorvan_report_quota")return respond([{used:6+reports.length}]);
+   if(pathname==="/rest/v1/rpc/vorvan_my_guide"){
+    return respond([{guide:{score,tier:!score?0:score<700?1:score<750?2:3,can_enquire:score>=700,pass_type,price,
+     test_access:testAccess,expires_at:testAccess?new Date(Date.now()+7*86400000).toISOString():null,server_time:new Date().toISOString(),
+     reports:reports.map(r=>({...r,review:r.score>=750||testAccess?r.review:null}))}}]);
+   }
+   if(pathname==="/functions/v1/phonepe-checkout"){
+    assert.equal(req.method(),"POST");assert.equal(req.postData(),null);
+    return respond({live:false,currency:"INR",gst_included:true,duration_hours:168,autopay:false,pass_type,amount_paise:price*100});
+   }
+   if(pathname==="/functions/v1/vyn-credit-review/"+reportId){
+    assert.equal(req.method(),"DELETE");reports[0].pdf_deleted_at=new Date().toISOString();return respond({deleted:true});
    }
    if(pathname==="/functions/v1/vyn-credit-review"){
-    assert.equal(req.headers()["x-report-consent"],"pdf_review_v1");
+    assert.equal(req.headers()["x-report-consent"],"score_guide_v2");
     assert.equal(req.postDataBuffer().toString(),"%PDF-1.7 synthetic");
     const review={source:"gemini",facts:["Payment entry","High utilisation","Past dues"],explanations:["Check your history.","Compare limits.","Check dates."],steps:["Contact lender","Review statements","Check next update"]};
-    reports.push({review,id:reportId,created_at:new Date().toISOString()});
-    return respond(reports[0],201);
+    score=[699,700,749,750][reports.length];
+    const id=score===750?reportId:reportId.slice(0,-1)+reports.length;
+    reports.unshift({review,score,factors:["High Credit Utilization"],id,created_at:new Date().toISOString()});
+    return respond({id},201);
    }
    if(pathname==="/storage/v1/object/authenticated/credit-reports/"+user.id+"/"+reportId+".pdf")
     return route.fulfill({status:200,headers:{"access-control-allow-origin":site,"content-type":"application/pdf"},body:"%PDF-1.7 synthetic"});
@@ -156,20 +168,57 @@ async function exercise(browser,width){
    await page.getByText(/Enquiry received/).waitFor();
    assert.equal(enquiries[0].loan_category,product);await noOverflow();
   }
-  await button("CIBIL Guide").click();
-  await page.getByText(/9 of 10/).waitFor();
-  await page.locator('input[type=file]').setInputFiles({name:"test.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.7 synthetic")});
-  await button("Review my PDF").click();assert.equal(reports.length,0);
-  await page.locator("#cp-report-consent").check();await button("Review my PDF").click();
+  score=null;
+  await button(/^Loan enquiry$/).click();
+  await page.getByText(/No score yet/).waitFor();
+  await page.getByRole("link",{name:"Request free manual review"}).waitFor();
+  assert.equal(await button("Submit enquiry").count(),0);
+  await button(/^CIBIL Guide$/).click();
+  for(const next of [699,700,749,750]){
+   await page.getByText(new RegExp((6+reports.length)+" of 10")).waitFor();
+   await page.locator('input[type=file]').setInputFiles({name:"test.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.7 synthetic")});
+   if(next===699){await button("Review my PDF").click();assert.equal(reports.length,0)}
+   await page.locator("#cp-report-consent").check();await button("Review my PDF").click();
+   await page.getByText(new RegExp(next+" · Enquiries")).waitFor();
+   const modal=page.getByRole("dialog");
+   if(next===750){assert.equal(await modal.count(),0);break}
+   await modal.getByText("High Credit Utilization").waitFor();
+   assert.equal(await page.getByText("High utilisation",{exact:true}).count(),0);
+   await modal.getByText(new RegExp("₹"+price)).waitFor();
+   assert.equal(await button("Skip & Continue").count(),Number(next>=700));
+   await noOverflow();
+   if(process.env.VORVAN_SCREEN_DIR)await page.screenshot({path:process.env.VORVAN_SCREEN_DIR+"/modal-"+next+"-"+width+".png"});
+   await button("Unlock 7-Day Guide").click();
+   await modal.getByText(/PhonePe payments are currently disabled/).waitFor();
+   assert(await button("Payment unavailable").isDisabled());
+   if(next===699){
+    await button(/^Close$/).click();
+    testAccess=true;await button("Refresh access").click();
+    await page.getByText(/Owner test access/).waitFor();
+    await page.getByText("High utilisation",{exact:true}).waitFor();
+    await button(/^Loan enquiry$/).click();
+    await page.getByText(/below 700/).waitFor();
+    assert.equal(await button("Submit enquiry").count(),0);
+    testAccess=false;price=29;
+   }else{
+    await button("Skip & Continue").click();
+    await button("Submit enquiry").waitFor();
+   }
+   await button(/^CIBIL Guide$/).click();
+  }
   await page.getByText("High utilisation").waitFor();await page.getByText(/Weekly limit reached/).waitFor();
   assert(await button("Review my PDF").isDisabled());await noOverflow();
   const [download]=await Promise.all([page.waitForEvent("download"),button("Download my private PDF").click()]);
   assert(download.suggestedFilename().endsWith(".pdf"));
   if(process.env.VORVAN_SCREEN_DIR)await page.screenshot({path:process.env.VORVAN_SCREEN_DIR+"/review-"+width+".png",fullPage:true});
+  page.once("dialog",dialog=>dialog.accept());
+  await button("Delete My Uploaded PDF").click();
+  await page.getByText(/Original PDF deleted. The score/).waitFor();
+  assert.equal(await button("Download my private PDF").count(),0);
   await button("Sign out").click();await address.waitFor();assert(!(await page.locator("body").innerText()).includes(email));
   assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
   assert.deepEqual(errors,[]);
-  console.log("PASS: inline OTP, unconfirmed user rejected, consent, one-time mobile, edit, product deep links, five enquiries, consented review, private download, limit and logout at "+width+"px");
+  console.log("PASS: inline OTP, unconfirmed user rejected, consent, one-time mobile, edit, product deep links, five enquiries, missing score, 699/700/749/750, owner test, both quotes, deletion, private download, limit and logout at "+width+"px");
  }catch(e){console.error(errors,await page.locator(".cp-feedback").allTextContents());throw e}
  finally{await page.close()}
 }

@@ -29,7 +29,8 @@ export function mountCustomerOperations(root,context){
  const total=el("p","","coa-totals");const queue=el("div","","coa-queue");
  const roster=el("section","","coa-roster");roster.setAttribute("aria-label","Verified customer profile roster");
  const files=el("section","","coa-queue");
- add(pane,title,warning,reload,message,total,queue,files,roster);
+ const test=el("div");
+ add(pane,title,warning,reload,message,total,test,queue,files,roster);
  root.replaceChildren(pane);
  async function api(path,method="GET",data=null){
   const response=await fetch(API+path,{method,cache:"no-store",headers:{
@@ -43,7 +44,47 @@ export function mountCustomerOperations(root,context){
   return reply;
  }
  const feedback=text=>{message.textContent=text};
+ function renderGuideTest(){
+  const panel=el("section","","coa-case");
+  const select=el("select");select.setAttribute("aria-label","Guide test applicant");
+  const blank=el("option","Select a test applicant");blank.value="";select.append(blank);
+  for(const p of profiles){
+   const option=el("option",p.full_name+" · "+p.email);
+   option.value=p.user_id;select.append(option);
+  }
+  const toggle=el("button","Enable guide test");toggle.type="button";toggle.disabled=true;
+  toggle.setAttribute("role","switch");toggle.setAttribute("aria-checked","false");
+  toggle.setAttribute("aria-label","7-Day Guide test access");
+  const status=el("p","Choose an account to check current access.","coa-status");status.setAttribute("role","status");
+  let on=false;
+  async function change(enabled){
+   toggle.disabled=true;
+   if(!select.value){status.textContent="Select a test applicant.";return}
+   const applicant=select.value;
+   select.disabled=true;status.textContent="Checking owner MFA and test access…";
+   try{
+    const res=await fetch(API.split("/functions/")[0]+"/rest/v1/rpc/vorvan_owner_guide_test",{
+     method:"POST",cache:"no-store",headers:{apikey:PUB,authorization:"Bearer "+context.accessToken,"content-type":"application/json"},
+     body:JSON.stringify({applicant,enabled}),signal:AbortSignal.timeout(12000)});
+    if(!res.ok)throw Error();
+    const expiry=await res.json();
+    if(expiry!==null&&!Number.isFinite(Date.parse(expiry)))throw Error();
+    if(!active||select.value!==applicant)return;
+    on=expiry!==null;
+    toggle.setAttribute("aria-checked",String(on));toggle.disabled=false;
+    toggle.textContent=on?"Disable guide test":"Enable guide test";
+    status.textContent=on?"Test access until "+new Date(expiry).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST.":"Test access off.";
+   }catch{status.textContent="Could not verify access. Check the owner MFA session and reselect the account."}
+   finally{select.disabled=false}
+  }
+  select.addEventListener("change",()=>change(null));
+  toggle.addEventListener("click",()=>change(!on));
+  panel.append(el("h3","7-Day AI Guide · Owner test"),el("p","Use a test applicant only. This unlocks detailed guidance for seven days without a charge or purchase record. It never changes loan access. In CIBIL Guide, choose Refresh access after any change."),
+   add(el("div","","coa-controls"),select,toggle),status);
+  test.replaceChildren(panel);
+ }
  function render(){
+  renderGuideTest();
   roster.replaceChildren();
   roster.append(el("h3","Applicant profiles · verified contact intake"));
   roster.append(el("p",profiles.length+" visible recent customer contact profiles (maximum 80), including accounts without enquiries. Profile data is separate from uploaded reports."));

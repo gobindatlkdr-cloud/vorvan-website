@@ -1,5 +1,7 @@
 # VORVAN live intake and report review
 
+Use the [score routing and guide release](score-guide.md) after this baseline. The guide release adds a readable score requirement, guide access rules, PDF deletion and a disabled checkout.
+
 ## Supabase setup
 
 The target is `vorvan-dev-india` in Mumbai. The [complete SQL](../backend/migrations/20261226182857_live_intake_credit_reports.sql) is a one-time transactional migration for that existing project. It includes the private bucket, Storage object policies, grants, enquiry checks, report ledger, quota functions and private Realtime notifications. Run the [read-only verification](../backend/security/check_live_intake.sql) first. If the migration is already applied, all checks return true. Do not reapply it or run the synthetic fixtures in this project.
@@ -19,9 +21,9 @@ All five products use `public.vorvan_customer_enquiries`. Amounts are whole rupe
 
 The owner opens **Customer Profiles & Enquiries** after MFA. The newest 80 enquiries include the relevant profile and the submitted financial fields. Status and reply updates retain the existing revision check and private audit trigger. A private Realtime broadcast sends an empty refresh signal. The panel fetches fresh data through the owner endpoint, with polling while disconnected and a manual refresh. Reports have a separate list with authenticated downloads. No customer or report values appear in the signal.
 
-## Free PDF review
+## Private PDF review
 
-- Use `customer.html?view=guide` or **CIBIL Guide**. The optional PDF has a separate adult consent step. Only text-based unlocked reports up to 5 MiB and 80 pages are supported. Layouts vary. Scans, locked files, attachments and reports with no supported labelled indicators are rejected. Never ask for a PDF password.
+- Use `customer.html?view=guide` or **CIBIL Guide**. The PDF has a separate adult consent step. Only text-based unlocked reports up to 5 MiB and 80 pages are supported. Layouts vary. Scans, locked files, attachments and reports with no clearly labelled current score are rejected. Never ask for a PDF password.
 - The Edge Function reads the PDF in memory with pinned unpdf. It looks for repayment, utilisation, overdue and DPD markers. Ambiguous or missing values remain unknown. Only fixed, coarse categories reach Gemini. The file, extracted text, identity, balances, exact scores and IDs stay out of Gemini, public Vyn chat and web search. The user sees a clearly labelled rules-based explanation when the model or its existing shared budget is unavailable. Neither output is a bureau pull or an eligibility decision.
 - The database allows ten reservations per applicant per calendar week from Monday 00:00 Asia/Kolkata. A unique slot prevents simultaneous requests exceeding ten. A readable report reserves a slot before storage. A subsequent storage or processing failure may consume it. Unreadable files do not reserve a slot. The global Vyn budget remains separate from this limit.
 - The server chooses the UUID and uses the applicant JWT to upload `credit-reports/<user_id>/<report_id>.pdf`. The private object is readable only after completion, via authenticated download by its verified applicant or an enabled owner with an active AAL2 session. No public or signed links, listing, file overwrite or client deletion. The ledger holds consent, status, timestamps and the review.

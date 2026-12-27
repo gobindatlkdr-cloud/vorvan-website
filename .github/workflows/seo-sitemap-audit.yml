@@ -18,6 +18,7 @@ on:
       - 'experience.html'
       - 'privacy.html'
       - 'terms.html'
+      - 'refund-policy.html'
       - 'scripts/audit_live_seo.py'
       - '.github/workflows/seo-sitemap-audit.yml'
   workflow_dispatch:

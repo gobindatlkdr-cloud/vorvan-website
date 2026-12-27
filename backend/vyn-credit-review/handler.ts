@@ -1,3 +1,4 @@
+import {reportedScore,teaser} from "./score.ts";
 import { getDocumentProxy } from "npm:unpdf@3.1.0";
 import { classify, explain, makeReview } from "./review.ts";
 
@@ -43,7 +44,7 @@ export async function inspect(bytes:Uint8Array) {
       }
       page.cleanup();
     }
-    return classify(text);
+    return {score:reportedScore(text),signals:classify(text)};
   } finally {await doc.loadingTask.destroy();}
 }
 
@@ -53,18 +54,18 @@ export async function handler(req:Request) {
     "X-Content-Type-Options":"nosniff","Vary":"Origin"});
   if (origins.has(origin)) {
     headers.set("Access-Control-Allow-Origin",origin);
-    headers.set("Access-Control-Allow-Methods","POST, OPTIONS");
+    headers.set("Access-Control-Allow-Methods","POST, DELETE, OPTIONS");
     headers.set("Access-Control-Allow-Headers","authorization, apikey, content-type, x-report-consent");
   }
   const out=(data:unknown,status=200)=>new Response(JSON.stringify(data),{headers,status});
   const fail=(code:string,status:number)=>out({code},status);
   if (origin && !origins.has(origin)) return fail("origin",403);
   if(req.method==="OPTIONS") return new Response(null,{headers,status:204});
-  if(req.method!=="POST")return fail("post_only",405);
+  if(!["POST","DELETE"].includes(req.method))return fail("method_not_allowed",405);
   const authorization=req.headers.get("authorization")||"";
   if (!/^Bearer [A-Za-z0-9_.-]{32,4096}$/.test(authorization))return fail("login_required",401);
-  if(req.headers.get("x-report-consent")!=="pdf_review_v1")return fail("consent_required",400);
-  if(req.headers.get("content-type")!=="application/pdf")return fail("invalid_pdf",415);
+  if(req.method==="POST"&&req.headers.get("x-report-consent")!=="score_guide_v2")return fail("consent_required",400);
+  if(req.method==="POST"&&req.headers.get("content-type")!=="application/pdf")return fail("invalid_pdf",415);
   const url=env("SUPABASE_URL"), anon=env("SUPABASE_ANON_KEY"), secret=env("SUPABASE_SERVICE_ROLE_KEY");
   if (!url||!anon||!secret) return fail("unavailable",503);
   const userHeaders={apikey:anon,authorization};
@@ -81,13 +82,34 @@ export async function handler(req:Request) {
     if (!quotaResponse.ok) return fail("unavailable",503);
     const [quota]=await quotaResponse.json();
     if(!quota||!Number.isInteger(quota.used))return fail("profile_required",403);
+    if(req.method==="DELETE"){
+      // Auth verified above. Check ownership with the caller's token before deleting
+      // one exact server-derived key. No bucket, path or user ID from input.
+      const id=new URL(req.url).pathname.split("/").pop()||"";
+      if(!uuid.test(id))return fail("invalid_id",400);
+      const filter="/rest/v1/vorvan_credit_reports?status=eq.ready&user_id=eq."+user.id+"&id=eq."+id;
+      const lookup=await call(filter+"&select=id,user_id,pdf_deleted_at");
+      if(!lookup.ok)return fail("unavailable",503);
+      const [row]=await lookup.json();
+      if(!row||row.user_id!==user.id||row.id!==id)return fail("not_found",404);
+      if(row.pdf_deleted_at)return out({deleted:true});
+      const removed=await call("/storage/v1/object/credit-reports",{method:"DELETE",headers:service,
+        body:JSON.stringify({prefixes:[user.id+"/"+id+".pdf"]})});
+      if(!removed.ok&&removed.status!==404)return fail("delete_failed",503);
+      const confirmed=await rpc("vorvan_confirm_pdf_deletion",{applicant:user.id,report:id});
+      if(!confirmed.ok||await confirmed.json()!==true)return fail("delete_failed",503);
+      return out({deleted:true});
+    }
     if(quota.used>=10)return fail("weekly_limit",429);
     const bytes=await readPdf(req);
     if(!bytes)return fail("invalid_pdf",415);
-    const signals=await inspect(bytes).catch(()=>null);
-    if(!signals)return fail("unreadable_pdf",422);
+    const parsed=await inspect(bytes).catch(()=>null);
+    if(!parsed)return fail("unreadable_pdf",422);
+    if(parsed.score===null)return fail("score_unclear",422);
+    const {score}=parsed;
+    const signals=parsed.signals??{repayment:"unclear",utilisation:"unclear",overdue:"unclear",dpd:"unclear"} as const;
     // Only the server selects user, path and week. No report ID or summary from the caller.
-    const reserved=await rpc("vorvan_reserve_report",{applicant:user.id,consent:"pdf_review_v1"});
+    const reserved=await rpc("vorvan_reserve_report",{applicant:user.id,consent:"score_guide_v2"});
     if(!reserved.ok)return fail("unavailable",503);
     const id=await reserved.json();
     if(id===null)return fail("weekly_limit",429);
@@ -113,8 +135,9 @@ export async function handler(req:Request) {
           review=await explain(signals,key,env("VYN_REVIEW_MODEL")||"gemini-3.5-flash-lite");
       }catch{/* Never mislabel a rules-based review as Gemini output. */}
     }
-    const done=await finish({status:"ready",review});
+    const done=await finish({status:"ready",review,credit_score:score,factors:teaser(signals)});
     if(!done.ok||(await done.json())?.[0]?.id!==id)return fail("finalise_failed",503);
-    return out({id,review},201);
+    // Detailed content is returned only by the entitlement-checked read RPC.
+    return out({id},201);
   } catch {return fail("unavailable",503);}
 }

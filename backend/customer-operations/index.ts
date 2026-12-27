@@ -128,7 +128,7 @@ Deno.serve(async(req:Request)=>{
  }
  if(req.method==="GET"&&route==="/reports"){
   // The caller must pass both the owner guard above and the live RLS session check.
-  const reports=await fetch(URL+"/rest/v1/vorvan_credit_reports?select=id,user_id,created_at&status=eq.ready&order=created_at.desc&limit=80",{
+  const reports=await fetch(URL+"/rest/v1/vorvan_credit_reports?select=id,user_id,created_at&status=eq.ready&pdf_deleted_at=is.null&order=created_at.desc&limit=80",{
    headers:{authorization:req.headers.get("authorization")!,apikey:Deno.env.get("SUPABASE_ANON_KEY")!},
    cache:"no-store",signal:AbortSignal.timeout(7000)
   }).catch(()=>null);

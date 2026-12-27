@@ -22,6 +22,12 @@ const enquiry={id,user_id:user,loan_category:"credit_card",enquiry_topic:"eligib
    }
    calls++;
    if(request.headers().authorization!=="Bearer "+token)errors.push("missing staff authorization");
+   if(url.pathname.endsWith("/rpc/vorvan_owner_guide_test")){
+    const data=request.postDataJSON();
+    assert.equal(data.applicant,user);
+    assert.equal(data.enabled,[null,true,false][calls-4]);
+    return r.fulfill({body:JSON.stringify(data.enabled?"2030-01-01T00:00:00Z":null),headers:{"content-type":"application/json","access-control-allow-origin":site}});
+   }
    const items=url.pathname.endsWith("/enquiries")?records:url.pathname.endsWith("/reports")?[{id,user_id:user,created_at:enquiry.created_at}]:[enquiry.profile];
    return r.fulfill({json:{ok:true,owner_only:true,items},headers:{"access-control-allow-origin":site}});
   });
@@ -42,6 +48,12 @@ const enquiry={id,user_id:user,loan_category:"credit_card",enquiry_topic:"eligib
   await page.getByText("Test Town · 700001",{exact:true}).waitFor();
   await page.getByText("Download private PDF").waitFor();
   assert.equal(calls,3);
+  await page.getByLabel("Guide test applicant").selectOption(user);
+  const toggle=page.getByRole("switch");
+  await toggle.click();await page.getByText(/Test access until/).waitFor();
+  assert.equal(await toggle.getAttribute("aria-checked"),"true");
+  await toggle.click();await page.getByText("Test access off.").waitFor();
+  assert.equal(await toggle.getAttribute("aria-checked"),"false");
   await page.locator("textarea").fill("Draft response");
   records=[{...enquiry,id:user,city:"New Town"},enquiry];
   await page.evaluate(()=>{
@@ -52,6 +64,6 @@ const enquiry={id,user_id:user,loan_category:"credit_card",enquiry_topic:"eligib
   assert.equal(await page.locator("textarea").last().inputValue(),"Draft response");
   assert(await page.evaluate(()=>{window.mounted.dispose();return !document.querySelector("main").textContent&&window.socket.readyState===3}));
   assert.deepEqual(errors,[]);
-  console.log("PASS: restricted owner queue, live enquiry signal, income, PIN, private report controls, draft retention and logout cleanup");
+  console.log("PASS: restricted owner queue, per-applicant test grant and revoke, live enquiry signal, income, PIN, private report controls, draft retention and logout cleanup");
  }finally{await b.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
