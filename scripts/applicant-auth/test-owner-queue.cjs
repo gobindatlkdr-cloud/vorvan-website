@@ -17,7 +17,7 @@ const enquiry={id,user_id:user,loan_category:"credit_card",enquiry_topic:"eligib
    const request=r.request(),url=new URL(request.url());
    if(url.origin===site){
     if(url.pathname==="/")return r.fulfill({contentType:"text/html",body:"<main></main>"});
-    if(!["/assets/private-pdf.js","/assets/customer-admin-queue.js"].includes(url.pathname))return r.abort();
+    if(!["/assets/partner-link-policy.js","/assets/private-pdf.js","/assets/customer-admin-queue.js"].includes(url.pathname))return r.abort();
     return r.fulfill({path:path.join(root,url.pathname)});
    }
    calls++;

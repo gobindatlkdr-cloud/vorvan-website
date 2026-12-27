@@ -250,3 +250,24 @@
  .oc-address code{font-size:12px}
  .oc-address button{padding:9px 10px}
 }
+/* Corporate lender applications · Owner MFA */
+.pl-manager{grid-column:1/-1;min-width:0;color:#351729}
+.pl-head,.pl-row{padding:clamp(16px,2vw,24px);border:1px solid #eadfe6;background:#fff;border-radius:18px}
+.pl-head{background:linear-gradient(125deg,#49142f,#85134c);color:white;border:0}
+.pl-head p{max-width:76ch;font-size:14px;line-height:1.55;color:#fff3f8;margin:8px 0}
+.pl-count{display:inline-block;border-radius:16px;padding:6px 12px;font-size:13px;background:#ffffff21}
+.pl-list{display:grid;gap:14px;margin:16px 0;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr))}
+.pl-row{min-width:0;display:grid;gap:14px;align-content:start}
+.pl-caption,.pl-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
+.pl-caption label{font-size:17px;font-weight:750}
+.pl-badge{font-size:11px;color:#65495a;background:#f6f2f4;font-weight:700;padding:6px 10px;border-radius:16px}
+.pl-badge.pl-live{background:#e0f7ed;color:#0c593b}
+.pl-row input{color:#3d1e31;border:1px solid #d4bdc8;background:#fffbfd;font:inherit;font-size:15px;border-radius:10px;min-width:0;width:100%;padding:13px 12px}
+.pl-note{font-size:13px;color:#69415a;overflow-wrap:anywhere;margin:0;line-height:1.55}
+.pl-note:empty{display:none}
+.pl-manager>.pl-note{margin-top:16px}
+.pl-manager .outline{border:1px solid #dfc5d1;color:#78143d;background:#fff}
+.pl-manager button{font-size:13px;padding:11px 16px}
+.pl-manager button:disabled{cursor:wait;opacity:.55}
+.pl-manager :focus-visible{outline:3px solid #ac4575;outline-offset:3px}
+#product-links-tab[hidden]{display:none!important}
