@@ -5,27 +5,46 @@
 <body>
 <header class="admin-header"><a class="brand" href="index.html"><span class="brand-mark">V</span><span><strong>VORVAN</strong><small>SECURE CONTROL CENTER</small></span></a><span class="environment">REGISTERED COMPANY · LENDING STAGED</span><button type="button" id="logout" class="logout" hidden>Sign out</button></header>
 <main id="main">
-<section id="login-view" class="login-wrap"><div class="login-card"><span class="section-overline">OWNER / AUTHORISED OPERATORS</span><h1>Admin sign-in</h1><p>Access is restricted to explicitly approved company users. An authenticator app (MFA) is mandatory before opening any data or changing tasks.</p>
-<form id="signin-form"><label for="email">Company administrator email</label><input id="email" name="email" type="email" autocomplete="username" required value="admin@vorvan.co.in" readonly><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" minlength="12" required><button class="primary" type="submit">Sign in securely</button></form>
-<div class="signup-info"><p><strong>First time here?</strong> Create a separate administrator account using your verified company email.</p><button type="button" id="signup-open" class="outline">Create company admin account →</button></div><p class="message" id="login-message" role="status" aria-live="polite"></p>
-</div><aside class="login-side"><span class="security-symbol">◈</span><h2>Security is enforced on the server.</h2><p>Even knowing this URL does not grant any access. Every request is checked against your verified Supabase identity, approved Admin role and MFA assurance level.</p><ul><li>Passwords and MFA codes are not saved by this website</li><li>No API secret keys in public files</li><li>Live lender, bureau, KYC and payment operations stay locked</li></ul></aside></section>
-<section id="signup-view" class="login-wrap" hidden><div class="login-card">
-<span class="section-overline">FIRST-TIME ADMIN REGISTRATION</span><h1>Create your admin account</h1>
-<p>Register the approved VORVAN owner address. Your email must be verified before signing in; an authenticator app will be required after sign-in.</p>
-<form id="signup-form" autocomplete="on">
-<label for="signup-email">Company administrator email</label><input id="signup-email" type="email" autocomplete="username" readonly required value="admin@vorvan.co.in">
-<label for="signup-password">Create password</label><input id="signup-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required aria-describedby="signup-password-hint">
-<p id="signup-password-hint" class="password-hint">Use 12 or more characters, not just 12 digits. Choose a unique password and do not share it.</p>
-<label for="signup-confirm">Confirm password</label><input id="signup-confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
-<button class="primary" id="signup-submit" type="submit">Create account &amp; send verification</button>
+<section id="login-view" class="login-wrap"><div class="login-card">
+<span class="section-overline">VORVAN OWNER</span><h1>Admin sign-in</h1>
+<p>Use your existing VORVAN admin password and the code from your authenticator app. Your Zoho Mail password is separate.</p>
+<form id="signin-form" method="post">
+<label for="email">Company administrator email</label><input id="email" type="email" autocomplete="username" required value="admin@vorvan.co.in" readonly>
+<label for="password">Admin password</label><input id="password" type="password" autocomplete="current-password" minlength="12" required>
+<button class="primary" type="submit">Sign in securely</button></form>
+<p class="message" id="login-message" role="status" aria-live="polite"></p>
+<div class="signup-info"><button type="button" id="forgot-open" class="outline">Forgot password?</button>
+<p>Reset your password with your company email and existing authenticator. No new registration is needed.</p></div>
+</div><aside class="login-side"><span class="security-symbol">◈</span><h2>Two steps protect your account</h2>
+<p>After you sign in, open the authenticator app you used when you first set up VORVAN. Look for VORVAN Admin or admin@vorvan.co.in.</p>
+<ul><li>Use the current six-digit code from the app.</li><li>Keep your authenticator entry. Do not remove it when changing a password.</li><li>Never share a password, email code, QR code or authenticator code.</li></ul></aside></section>
+<section id="recovery-view" class="login-wrap" hidden><div class="login-card">
+<span class="section-overline">OWNER RECOVERY · STEP 1 OF 3</span><h1>Verify your email</h1>
+<p>Request a one-time VORVAN code in the Zoho Mail inbox for <strong>admin@vorvan.co.in</strong>. Keep this page open.</p>
+<button type="button" class="primary" id="send-email-code">Send email code</button>
+<form id="email-code-form" method="post" hidden>
+<label for="email-code">Email verification code</label>
+<input id="email-code" autocomplete="one-time-code" inputmode="numeric" maxlength="8" pattern="[0-9]{6,8}" required placeholder="Enter the full code from the email">
+<button type="submit" class="primary">Verify email code</button>
 </form>
-<p id="signup-message" class="message" role="status" aria-live="polite"></p>
-<button type="button" class="link-button" id="signup-back">← Back to sign in</button>
-</div><aside class="login-side"><span class="security-symbol" aria-hidden="true">◈</span><h2>One owner. Verified access.</h2>
-<p>Only <strong>admin@vorvan.co.in</strong> has been authorised as the company owner in this setup. After email confirmation, sign in and activate TOTP multifactor authentication.</p>
-<ul><li>No password is stored in your browser by this application</li><li>No signup form will give public access to the admin database</li><li>Customer, lender and credit bureau features remain disabled</li></ul>
-</aside></section>
-<section id="mfa-view" class="login-wrap" hidden><div class="login-card"><span class="section-overline">SECOND-FACTOR VERIFICATION</span><h1>Protect your admin account</h1><p id="mfa-explanation">Use your authenticator app to complete verification. A setup started previously must be completed before admin access can open.</p><div id="mfa-setup" hidden><p><strong>Step 1:</strong> Scan the new QR code using Google Authenticator. <strong>Step 2:</strong> Enter the six-digit code from the new account.</p><img id="mfa-qr" class="mfa-qr" alt="Private one-time MFA setup QR code" hidden><p id="mfa-qr-error" class="message" hidden>QR code could not be displayed. Use the manual setup key below.</p><button type="button" id="mfa-reveal-secret" class="outline">Show manual setup key</button><div id="mfa-secret" class="secret" aria-label="Private TOTP setup key" hidden></div><p class="password-hint">Keep the QR code and setup key private. Never share a screenshot containing either.</p></div><form id="mfa-form"><label for="mfa-code">Authenticator code</label><input id="mfa-code" name="mfa-code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit code"><button type="submit" class="primary">Verify MFA</button></form><p class="message" id="mfa-message" role="status" aria-live="polite"></p>
+<p id="recovery-message" class="message" role="status" aria-live="polite"></p>
+<button type="button" class="link-button" id="recovery-back">← Back to sign in</button>
+</div><aside class="login-side"><span class="security-symbol" aria-hidden="true">◈</span>
+<h2>Keep your authenticator ready</h2><p>The email may be titled “VORVAN Login Verification Code”. Enter the entire number here. Next, use the separate code from your existing authenticator app.</p>
+<p>If you cannot access the authenticator, use your original device or its official backup recovery. Email verification alone cannot reset your admin password.</p></aside></section>
+<section id="password-view" class="login-wrap" hidden><div class="login-card">
+<span class="section-overline">OWNER RECOVERY · STEP 3 OF 3</span><h1>Set a new admin password</h1>
+<form id="password-form" method="post">
+<label for="reset-email">Owner email</label><input id="reset-email" type="email" autocomplete="username" readonly value="admin@vorvan.co.in">
+<label for="new-password">New admin password</label><input id="new-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+<label for="new-confirm">Confirm new password</label><input id="new-confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+<button class="primary" type="submit">Save new password</button>
+</form>
+<p id="password-message" class="message" role="status" aria-live="polite"></p>
+<button type="button" class="link-button" id="password-back">← Cancel and sign out</button>
+</div><aside class="login-side"><span class="security-symbol" aria-hidden="true">◈</span><h2>Choose a unique password</h2>
+<p>Use at least 12 characters. Use a password different from Zoho Mail. After saving, sign in with your new password and the next code from the same authenticator app.</p></aside></section>
+<section id="mfa-view" class="login-wrap" hidden><div class="login-card"><span class="section-overline">SECOND-FACTOR VERIFICATION</span><h1>Protect your admin account</h1><p id="mfa-explanation">Use your authenticator app to complete verification. A setup started previously must be completed before admin access can open.</p><div id="mfa-setup" hidden><p><strong>Step 1:</strong> Scan the new QR code using Google Authenticator. <strong>Step 2:</strong> Enter the six-digit code from the new account.</p><img id="mfa-qr" class="mfa-qr" alt="Private one-time MFA setup QR code" hidden><p id="mfa-qr-error" class="message" hidden>QR code could not be displayed. Use the manual setup key below.</p><button type="button" id="mfa-reveal-secret" class="outline">Show manual setup key</button><div id="mfa-secret" class="secret" aria-label="Private TOTP setup key" hidden></div><p class="password-hint">Keep the QR code and setup key private. Never share a screenshot containing either.</p></div><form id="mfa-form" method="post"><label for="mfa-code">Authenticator code</label><input id="mfa-code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit code"><button type="submit" class="primary">Verify MFA</button></form><p class="message" id="mfa-message" role="status" aria-live="polite"></p>
 <div id="mfa-pending-help" class="mfa-recovery" hidden>
   <h2>Authenticator was set up earlier?</h2>
   <p>An earlier MFA setup is still <strong>unverified</strong>. If the existing Google Authenticator code does not work, use this option to replace <strong>only the incomplete setup</strong> with a new QR code.</p>
@@ -36,4 +55,4 @@
 <section id="dashboard-view" class="workspace" hidden><aside class="workspace-sidebar"><div class="sidebar-head"><span class="section-overline">OPERATIONS</span><h2>Admin panels</h2><p id="admin-role">Verified administrator</p></div><nav id="panel-nav" aria-label="Admin panels"><button data-area="overview" class="selected">▦ <span>Overview</span></button><button data-area="partners">◇ <span>Bank / NBFC Partners</span></button><button data-area="ai">✧ <span>AI Backend</span></button><button data-area="governance">◎ <span>AI Governance</span></button><button data-area="privacy">▤ <span>Privacy Requests</span></button><button data-area="payments">◇ <span>Subscription & Payments</span></button><button data-area="ondc" type="button" hidden>⇄ <span>ONDC Credit</span></button><button data-area="adapters">⟷ <span>Lender / Bureau Mocks</span></button><button data-area="customers">♙ <span>Customer Operations</span></button><button data-area="readiness">◈ <span>Readiness Sandbox</span></button><button data-area="support">☏ <span>Support & Grievances</span></button><button data-area="security">⬡ <span>Security & Audit</span></button><button data-area="website">◉ <span>Website & Domain</span></button><button data-area="email">✉ <span>Department Emails</span></button><button data-area="compliance">▤ <span>Legal & Documents</span></button></nav><p class="sidebar-foot">Sensitive financial workflows are disabled until compliance approval.</p></aside>
 <div class="workspace-content"><div class="view-topline"><span class="section-overline">VORVAN CONTROL CENTER</span><button id="reload" class="small-button" type="button">↻ Refresh</button></div><h1 id="page-title">Operations overview</h1><p id="page-subtitle" class="subtitle">View project readiness and track work across departments.</p><div id="dashboard-message" class="message" role="status" aria-live="polite"></div><section id="panel-content" aria-label="Selected admin panel"></section><section class="worklist"><div class="worklist-head"><h2>Department work items</h2><button id="new-task-toggle" class="small-button" type="button">+ Add work item</button></div><form id="new-task-form" class="new-task-form" hidden><label for="task-area">Department</label><select id="task-area"><option value="overview">Overview</option><option value="partners">Partners</option><option value="ai">AI</option><option value="customers">Customers</option><option value="support">Support</option><option value="security">Security</option><option value="website">Website</option><option value="email">Email</option><option value="compliance">Compliance</option></select><label for="task-title">Task title (no customer information)</label><input id="task-title" maxlength="120" required minlength="3" placeholder="e.g. Verify domain MX records"><label for="task-notes">Notes (max 500 characters)</label><textarea id="task-notes" maxlength="500" rows="3" placeholder="Operational notes only — never PAN, Aadhaar, passwords or credit reports"></textarea><button type="submit" class="primary">Save work item</button></form><div id="task-list"></div></section></div></section>
 </main><footer class="admin-footer">VORVAN PRIVATE LIMITED · Registered company (owner-confirmed) · Admin interface for authorised personnel only · <a href="privacy.html">Privacy</a> · <a href="index.html">Public website</a></footer>
-<script src="assets/admin.js?v=20261227-score" defer></script></body></html>
+<script src="assets/admin.js?v=20261227-recovery" defer></script></body></html>

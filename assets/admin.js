@@ -33,52 +33,140 @@ function authHeaders(includeSession=false){const h={"apikey":PUB,"content-type":
 async function auth(path,method="GET",body=undefined,session=true){
  const res=await fetch(AUTH+path,{method,headers:authHeaders(session),body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});
  const result=await res.json().catch(()=>({}));
- if(!res.ok)throw new Error(result.msg||result.message||result.error_description||"Authentication request failed");
+ if(!res.ok)throw Object.assign(new Error(result.msg||result.message||result.error_description||"Authentication request failed"),{status:res.status,code:result.error_code||result.code});
  return result;
 }
 function setTokens(result){if(result.access_token){state.access=result.access_token;state.refresh=result.refresh_token||state.refresh}}
 function closeCreditPanel(){
  if(state.ondcDispose){state.ondcDispose();state.ondcDispose=null;}
 }
-function clearSession(){closeCreditPanel();state.area="overview";$("panel-content").replaceChildren();state.access="";state.refresh="";state.mfaFactor="";state.user=null;state.tasks=[];state.modules=[];state.role="";state.readinessSandbox=null;state.supportSandbox=null;state.governanceSandbox=null;state.privacySandbox=null;state.paymentSandbox=null;state.adapterSandbox=null;if(state.customerOpsDispose){state.customerOpsDispose();state.customerOpsDispose=null;} $("password").value="";$("signup-password").value="";$("signup-confirm").value="";$("mfa-code").value="";$("mfa-secret").textContent="";$("mfa-qr").removeAttribute("src");visible("mfa-setup",false);visible("dashboard-view",false);visible("mfa-view",false);visible("signup-view",false);visible("login-view",true);visible("logout",false)}
+function clearSession(){
+ clearTimeout(resendTimer);recoveryStep="";
+ for(const id of ["password","email-code","new-password","new-confirm","mfa-code"])$(id).value="";
+ visible("email-code-form",false);visible("recovery-view",false);visible("password-view",false);
+ message("recovery-message","");message("password-message","");
+ closeCreditPanel();state.area="overview";$("panel-content").replaceChildren();state.access="";state.refresh="";state.mfaFactor="";state.user=null;state.tasks=[];state.modules=[];state.role="";state.readinessSandbox=null;state.supportSandbox=null;state.governanceSandbox=null;state.privacySandbox=null;state.paymentSandbox=null;state.adapterSandbox=null;if(state.customerOpsDispose){state.customerOpsDispose();state.customerOpsDispose=null;} $("mfa-secret").textContent="";$("mfa-qr").removeAttribute("src");visible("mfa-setup",false);visible("dashboard-view",false);visible("mfa-view",false);visible("login-view",true);visible("logout",false)}
 async function login(event){
  event.preventDefault();message("login-message","");
  const password=$("password").value;
- if(password.length<12){message("login-message","Use a unique password with at least 12 characters.");return}
+ if(recoveryStep)return;
+ if(password.length<12){message("login-message","Enter your existing admin password or choose Forgot password.");return}
  try{
   const result=await auth("/token?grant_type=password","POST",{email:COMPANY,password},false);
+  if(!result.access_token)throw Error();
   setTokens(result);$("password").value="";
   const user=await auth("/user","GET",undefined,true);
   if(user.email?.toLowerCase()!==COMPANY||!(user.email_confirmed_at||user.confirmed_at)){clearSession();message("login-message","The verified company administrator email is required.");return}
   state.user=user;
   await startMfa();
- }catch(e){clearSession();message("login-message",e.message||"Sign-in failed.")}
+ }catch(e){clearSession();message("login-message",e.status===429?"Too many attempts. Please wait and try again.":e.code==="invalid_credentials"||e.status===400?"Sign-in failed. Use your existing admin password or choose Forgot password.":"Could not sign in. Check your connection and try again.")}
 }
-function openSignup(){
- message("login-message","");message("signup-message","");
- $("password").value="";
- visible("login-view",false);visible("signup-view",true);
- $("signup-password").focus();
+// Existing-account recovery. Reuse the project's inline email code template.
+// Email alone never opens the dashboard or the password form.
+let recoveryStep="",authBusy=false,resendUntil=0,resendTimer;
+function protectAction(fn){
+ return async event=>{
+  event.preventDefault();
+  if(authBusy)return;
+  authBusy=true;
+  const controls=[...document.querySelectorAll(".login-card button")];
+  for(const b of controls)b.disabled=true;
+  try{await fn(event)}
+  finally{
+   authBusy=false;
+   for(const b of controls)b.disabled=false;
+   if(recoveryStep==="email")updateResend();
+  }
+ };
 }
-function backToSignin(){
- $("signup-password").value="";$("signup-confirm").value="";
- visible("signup-view",false);visible("login-view",true);$("password").focus();
+function updateResend(){
+ clearTimeout(resendTimer);
+ if(recoveryStep!=="email")return;
+ const left=Math.max(0,Math.ceil((resendUntil-Date.now())/1000));
+ const b=$("send-email-code");
+ b.disabled=authBusy||left>0;
+ b.textContent=left?"Request another code in "+left+"s":$("email-code-form").hidden?"Send email code":"Resend email code";
+ if(left)resendTimer=setTimeout(updateResend,1000);
 }
-async function signup(event){
- event.preventDefault();
- message("signup-message","");
- const password=$("signup-password").value;
- const confirmation=$("signup-confirm").value;
- if(password.length<12){message("signup-message","Create a password with at least 12 characters (letters, numbers and symbols are allowed).");return}
- if(password!==confirmation){message("signup-message","Password and Confirm Password must be identical.");return}
- const button=$("signup-submit");button.disabled=true;
+function signOutCurrent(){
+ const token=state.access;
+ clearSession();
+ if(token)fetch(AUTH+"/logout?scope=local",{method:"POST",headers:{apikey:PUB,authorization:"Bearer "+token},cache:"no-store"}).catch(()=>{});
+}
+function cancelRecovery(){
+ if(authBusy)return;
+ signOutCurrent();message("login-message","");$("password").focus();
+}
+function openRecovery(){
+ if(authBusy)return;
+ clearSession();recoveryStep="email";
+ message("login-message","");
+ visible("login-view",false);visible("recovery-view",true);
+ updateResend();$("send-email-code").focus();
+}
+async function requestCode(){
+ if(recoveryStep!=="email"||Date.now()<resendUntil)return;
+ message("recovery-message","Requesting a code…");
  try{
-  const redirect=encodeURIComponent("https://vorvan.co.in/admin.html");
-  await auth("/signup?redirect_to="+redirect,"POST",{email:COMPANY,password},false);
-  $("signup-password").value="";$("signup-confirm").value="";
-  message("signup-message","Registration request submitted. Check the Zoho inbox for admin@vorvan.co.in and use Supabase's email confirmation link. After verification, choose Back to sign in. If no message arrives, check Spam and your Supabase Auth email settings.",true);
- }catch(e){message("signup-message",e.message||"Account registration could not be completed.")}
- finally{button.disabled=false}
+  await auth("/otp","POST",{email:COMPANY,create_user:false},false);
+  resendUntil=Date.now()+60000;
+  $("email-code").value="";
+  visible("email-code-form",true);$("email-code").focus();
+  message("recovery-message","Code requested. Check the admin inbox and Spam. Use only the latest email code.",true);
+ }catch(e){
+  if(e.status===429)resendUntil=Date.now()+60000;
+  message("recovery-message",e.status===429?"Too many requests. Wait before requesting another code.":"Email request failed. Please try again later or check the Supabase Auth mail logs.");
+ }
+}
+async function verifyEmail(){
+ if(recoveryStep!=="email"||$("email-code-form").hidden)return;
+ const token=$("email-code").value.trim();
+ if(!/^\d{6,8}$/.test(token)){message("recovery-message","Enter the complete numeric code from your email.");return}
+ $("email-code").value="";
+ try{
+  const result=await auth("/verify","POST",{type:"email",email:COMPANY,token},false);
+  if(!result.access_token)throw Error();
+  setTokens(result);
+  const user=await auth("/user");
+  if(!user.id||user.email?.toLowerCase()!==COMPANY||!user.email_confirmed_at||user.is_anonymous===true)throw Error();
+  const verified=user.factors?.find(f=>f.factor_type==="totp"&&f.status==="verified"&&f.id);
+  if(!verified){
+   signOutCurrent();
+   message("login-message","Password reset requires your previously verified authenticator. Contact the project owner for account recovery.");return;
+  }
+  state.user=user;state.mfaFactor=verified.id;state.mfaSetup=false;
+  recoveryStep="mfa";clearTimeout(resendTimer);
+  visible("recovery-view",false);visible("mfa-view",true);
+  visible("mfa-setup",false);visible("mfa-pending-help",false);
+  message("mfa-message","");
+  $("mfa-explanation").textContent="Password reset · Step 2 of 3. Enter the current six digits from your existing authenticator app. The email code has already been used.";
+  $("mfa-code").value="";$("mfa-code").focus();
+ }catch(e){
+  if(state.access){
+   signOutCurrent();
+   message("login-message","The administrator identity could not be verified. Start again.");return;
+  }
+  message("recovery-message",e.status===429?"Too many attempts. Wait before trying again.":"The email code could not be verified. Use the latest code or request a new one.");
+ }
+}
+async function savePassword(){
+ if(recoveryStep!=="password"||!state.access||state.role!=="owner")return;
+ const password=$("new-password").value;
+ if(password.length<12||password.length>128){message("password-message","Choose 12 to 128 characters.");return}
+ if(password!==$("new-confirm").value){message("password-message","The two passwords do not match.");return}
+ try{
+  const user=await auth("/user","PUT",{password});
+  if(user.id!==state.user?.id)throw Error();
+  signOutCurrent();
+  message("login-message","Admin password updated. Sign in with your new password and the next authenticator code.",true);
+  $("password").focus();
+ }catch(e){
+  $("new-password").value="";$("new-confirm").value="";
+  if(e.status===401||e.status===403){
+   signOutCurrent();message("login-message","The reset session ended. Start again from Forgot password.");return;
+  }
+  message("password-message",e.code==="same_password"?"Choose a password different from your current one.":e.code==="weak_password"?"Choose a stronger, unique password.":"Password change could not be confirmed. Check your connection and try signing in.");
+ }
 }
 function displayAuthenticatorQr(qr){
  const img=$("mfa-qr");
@@ -137,6 +225,7 @@ async function startMfa(){
  }
 }
 async function restartPendingMfa(){
+ if(recoveryStep)return;
  const button=$("mfa-reset-pending");button.disabled=true;
  message("mfa-message","Checking the signed-in owner's incomplete MFA setup…");
  try{
@@ -183,17 +272,32 @@ async function verifyMfa(event){
  event.preventDefault();message("mfa-message","");
  const code=$("mfa-code").value.trim();
  if(!/^\d{6}$/.test(code)){message("mfa-message","Enter exactly six digits from the Authenticator app.");return}
+ if(recoveryStep&&(recoveryStep!=="mfa"||!state.mfaFactor))return;
  if(!state.mfaFactor){visible("mfa-pending-help",true);message("mfa-message","No active MFA setup is selected. Use Reset incomplete MFA below to generate a new QR code.");return}
  try{
   const id=encodeURIComponent(state.mfaFactor);
   const chall=await auth("/factors/"+id+"/challenge","POST",{},true);
   const result=await auth("/factors/"+id+"/verify","POST",{challenge_id:chall.id,code},true);
+  if(!result.access_token)throw Error("Could not confirm MFA. Please try the next authenticator code.");
   setTokens(result);
+  if(recoveryStep==="mfa"){
+   $("mfa-code").value="";
+   try{
+    // The existing admin backend verifies the active AAL2 session and role.
+    const approved=await call("/overview");
+    if(approved.ok!==true||approved.role!=="owner")throw Error();
+    state.role=approved.role;recoveryStep="password";
+    visible("mfa-view",false);visible("password-view",true);$("new-password").focus();
+   }catch{
+    signOutCurrent();message("login-message","Owner verification failed. Password unchanged. Please sign in again.");
+   }
+   return;
+  }
   $("mfa-secret").textContent="";$("mfa-qr").removeAttribute("src");$("mfa-code").value="";
   await load();
   visible("mfa-view",false);visible("dashboard-view",true);visible("logout",true);
   state.area="overview";render();
- }catch(e){message("mfa-message",e.message||"MFA verification failed.")}
+ }catch(e){$("mfa-code").value="";message("mfa-message",e.status===429?"Too many attempts. Wait and try again.":"Verification failed. Use the next code from the original authenticator app.")}
 }
 async function call(path,method="GET",body){
  if(!state.access)throw Error("Sign in and complete MFA first.");
@@ -681,14 +785,17 @@ async function addTask(event){
   $("task-title").value="";$("task-notes").value="";visible("new-task-form",false);await load();render();
  }catch(e){message("dashboard-message",e.message)}
 }
-$("signin-form").addEventListener("submit",login);
-$("signup-open").addEventListener("click",openSignup);
-$("signup-form").addEventListener("submit",signup);
-$("signup-back").addEventListener("click",backToSignin);
-$("mfa-form").addEventListener("submit",verifyMfa);
+$("signin-form").addEventListener("submit",protectAction(login));
+$("forgot-open").addEventListener("click",openRecovery);
+$("send-email-code").addEventListener("click",protectAction(requestCode));
+$("email-code-form").addEventListener("submit",protectAction(verifyEmail));
+$("password-form").addEventListener("submit",protectAction(savePassword));
+$("recovery-back").addEventListener("click",cancelRecovery);
+$("password-back").addEventListener("click",cancelRecovery);
+$("mfa-form").addEventListener("submit",protectAction(verifyMfa));
 $("mfa-reset-pending").addEventListener("click",restartPendingMfa);
 $("mfa-reveal-secret").addEventListener("click",()=>{const box=$("mfa-secret");if(!box.textContent)return;visible("mfa-secret",box.hidden);$("mfa-reveal-secret").textContent=box.hidden?"Show manual setup key":"Hide manual setup key"});
-$("mfa-cancel").addEventListener("click",clearSession);
+$("mfa-cancel").addEventListener("click",cancelRecovery);
 $("logout").addEventListener("click",()=>{const jwt=state.access;clearSession();if(jwt)fetch(AUTH+"/logout",{method:"POST",headers:{"apikey":PUB,authorization:"Bearer "+jwt}}).catch(()=>{});});
 $("reload").addEventListener("click",async()=>{try{await load();render()}catch(e){message("dashboard-message",e.message)}});
 for(const b of document.querySelectorAll("#panel-nav button"))b.addEventListener("click",()=>{state.area=b.dataset.area;visible("new-task-form",false);render()});

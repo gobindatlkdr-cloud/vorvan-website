@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "esbuild entry.js --bundle --format=esm --platform=browser --target=es2020 --supported:template-literal=false --minify --legal-comments=inline --outfile=../../assets/vendor/supabase-auth-2.121.0.js",
-    "test": "node test-flow.cjs && node test-owner-queue.cjs"
+    "test": "node test-flow.cjs && node test-owner-queue.cjs && node test-admin-recovery.cjs"
   },
   "dependencies": {
     "@supabase/auth-js": "2.121.0"
