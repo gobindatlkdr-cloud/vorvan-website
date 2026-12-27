@@ -92,3 +92,29 @@
 .cp-login-form input[autocomplete="one-time-code"]{font-size:24px;font-variant-numeric:tabular-nums;letter-spacing:.36em;text-align:center}
 .cp-login-form input[autocomplete="one-time-code"]::placeholder{font-size:16px;letter-spacing:normal}
 .cp-authenticated .cp-gateway-legal{display:none}
+
+/* Live enquiry and credit guidance */
+.cp-guide-card.cp-intake-tile{display:flex;flex-direction:column;gap:14px;background:#fff9fb;padding:24px}
+.cp-intake-tile h3{font-size:23px;line-height:1.25;margin:0;letter-spacing:-.04em}
+.cp-intake-tile p{margin:0 0 8px}.cp-intake-tile .cp-button{margin-top:auto}
+.cp-enquiry-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cp-enquiry-form .cp-button{grid-column:1/-1}
+.cp-enquiry-form input,.cp-enquiry-form select{min-width:0}
+.cp-upload{padding:22px;max-width:none;background:#fffbfc;border:1px solid var(--cp-border);border-radius:18px}
+.cp-upload .cp-field input{font-size:14px;background:#fff;border:1px dashed #bc7b9b;padding:23px;overflow:hidden}
+.cp-upload input::file-selector-button{border:0;border-radius:9px;padding:10px 14px;font-weight:700;color:#78163f;background:#f8e2ec;margin-right:10px;cursor:pointer}
+.cp-upload .cp-link{justify-self:start}.cp-upload .cp-feedback{margin:0}
+.cp-quota{margin:0;font-size:14px;color:var(--cp-wine);font-weight:750}
+.cp-report{margin-top:16px;padding:18px 22px;background:white;border-radius:16px;border:1px solid var(--cp-border);font-size:14px;overflow-wrap:anywhere}
+.cp-report summary{font-weight:750;cursor:pointer;color:var(--cp-wine);font-size:16px}
+.cp-report h4{margin:18px 0 4px;font-size:17px}.cp-report p{margin:6px 0;color:#644859}
+.cp-report ol{padding-left:22px}.cp-report li{padding:6px}
+.cp-report .cp-button{margin-top:12px}.cp-history h3{margin:28px 0 6px}
+@media(max-width:650px){
+ .cp-tabs{flex-wrap:wrap;gap:6px}.cp-tab{font-size:12px;padding:9px}
+ .cp-enquiry-form{grid-template-columns:1fr}.cp-upload,.cp-report{padding:15px}
+ .cp-upload .cp-field input{padding:12px;font-size:12px}
+ .cp-guide-card.cp-intake-tile{padding:17px}
+ .cp-session,.cp-session>div,.cp-gateway-form,.cp-journey-panel{min-width:0;overflow-wrap:anywhere}
+ .cp-applicant-page .cp-authenticated .cp-wrap{min-width:0}
+}

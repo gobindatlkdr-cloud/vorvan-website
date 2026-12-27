@@ -2,8 +2,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const pages = ["index.html","solutions.html","partners.html","about.html","contact.html","partner-desk.html","lsp-api-integration.html","lender-api-readiness.html","institutional-partnership-brief.html","experience.html","privacy.html","terms.html","404.html"];
-const loans = ["Personal Loan","Business Loan","Education Loan","Short-Term Loan"];
-const anchors = ["personal-loan","business-loan","education-loan","short-term-loan"];
+const loans = ["Personal Loans","Business Loans","Education Loans","Short-Term / Instant Micro Loans","Credit Cards"];
+const anchors = ["personal-loan","business-loan","education-loan","short-term-loan","credit-cards"];
 for(const name of pages){
  const html=fs.readFileSync(name,"utf8");
  assert.match(html,/Partner With Us/,name+" needs distinct institutional CTA");
@@ -20,8 +20,17 @@ for(let i=0;i<loans.length;i++){
  assert.ok(solutions.includes('id="'+anchors[i]+'"'),"solution anchor missing "+anchors[i]);
  assert.ok(home.includes('solutions.html#'+anchors[i]),"homepage category link missing");
 }
-assert.equal((home.match(/class="vv-loan-card"/g)||[]).length,4,"exactly four homepage categories");
-assert.equal((solutions.match(/class="vv-loan-card vv-detail-card"/g)||[]).length,4,"exactly four detail categories");
+assert.equal((home.match(/class="vv-loan-card"/g)||[]).length,5,"exactly five homepage categories");
+assert.equal((solutions.match(/class="vv-loan-card vv-detail-card"/g)||[]).length,5,"exactly five detail categories");
+
+assert.doesNotMatch(home,/<h3><a [^>]+>[^<]+<\/a><a /,"One product per title");
+for(const source of [home,solutions]){
+ assert.ok(source.includes("Loan &amp; Credit Card applications are reviewed by our team and facilitated through RBI-regulated Bank &amp; NBFC partners."));
+ for(const product of ["personal","business","education","short_term","credit_card"])
+  assert.ok(source.includes('href="customer.html?product='+product+'"'));
+ assert.equal((source.match(/>Apply \/ Check Eligibility</g)||[]).length,5);
+ assert.match(source,/customer\.html\?view=guide/);
+}
 const contact=fs.readFileSync("contact.html","utf8");
 assert.match(contact,/class="vv-contact-grid"/);
 assert.match(contact,/info@vorvan\.co\.in/);
@@ -49,4 +58,4 @@ const css=fs.readFileSync("assets/refresh.css","utf8");
 assert.match(css,/\.vv-loan-grid/);
 assert.match(css,/\.vv-contact-grid/);
 assert.match(css,/@media\(max-width:560px\)/);
-console.log("PASS: four planned loan categories, Partner With Us, contextual email routing, admin hidden and responsive layout");
+console.log("PASS: five live product categories, Partner With Us, contextual email routing, admin hidden and responsive layout");

@@ -38,7 +38,7 @@ for(const path of ["experience.html","readiness-passport.html","vyn-coach-sandbo
  assert.match(home,new RegExp('href="'+path+'"'),"home safe demo missing "+path);
 }
 assert.match(home,/VORVAN PRIVATE LIMITED · REGISTERED COMPANY/);
-assert.match(home,/No live loan, credit-bureau, KYC or payment services/);
+assert.match(home,/Manual enquiry review · No direct bureau pull or payment gateway/);
 assert.doesNotMatch(home,/admin@vorvan\.co\.in/,"private staff mailbox on public home");
 const readiness=read("assets/readiness-passport.js");
 for(const rule of obsolete)assert.doesNotMatch(readiness,rule,"dynamic readiness i18n uses stale company copy");
@@ -51,7 +51,7 @@ for(const rule of [/incorporation pending/i,/pre[\s-]*incorporation/i])assert.do
 assert.match(admin,/incorporation_required:/,"backend vault approval lock preserved");
 assert.match(admin,/COI evidence pending vault verification/);
 assert.match(read("admin.html"),/id="mfa-form"/);
-assert.match(read("admin.html"),/assets\/admin\.js\?v=ondc-preprod-1/);
+assert.match(read("admin.html"),/assets\/admin\.js\?v=20261227-intake/);
 assert.match(admin,/if\(!state\.access\|\|!\["owner","operator","auditor"\]\.includes\(validatedRole\)\)/);
 for(const source of [home,read("experience.html"),read("readiness-passport.html")]){
  assert.doesNotMatch(source,/Apply Now\s*<\/a>/i,"do not enable loan applications");

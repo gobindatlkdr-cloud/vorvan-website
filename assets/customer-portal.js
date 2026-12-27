@@ -1,7 +1,23 @@
-/** Applicant email OTP and contact intake. Only fictional data enters the credit demo. */
 import {AuthClient} from "./vendor/supabase-auth-2.121.0.js";
-import {createCustomerJourney,FIXTURES,CATEGORIES,GUIDE_PLANS,ROADMAP,ISSUES,DEMO_PASSCODE}
- from "./customer-journey-engine.js";
+import {ROADMAP,ISSUES} from "./customer-journey-engine.js";
+import {downloadReport} from "./private-pdf.js";
+const products=[
+ ["personal","Personal Loan"],["business","Business Loan"],["education","Education Loan"],
+ ["short_term","Short-Term / Instant Micro Loan"],["credit_card","Credit Cards"]
+];
+const productLabel=id=>products.find(([value])=>value===id)?.[1];
+const params=new URLSearchParams(location.search);
+const chosen=productLabel(params.get("product"))?params.get("product"):null;
+const destination=chosen?"loans":params.get("view")==="guide"?"guide":"home";
+const money=value=>"₹"+Number(value).toLocaleString("en-IN");
+const accessKey="vorvan-applicant-return";
+let resumedToken="",accessUntil=0;
+function clearReturn(){try{sessionStorage.removeItem(accessKey)}catch{}}
+function allowReturn(session){
+ // A short, tab-only handoff for catalog links. Never persist refresh tokens, profiles or reports.
+ accessUntil=Math.min(Date.now()+600000,session.expires_at*1000);
+ try{sessionStorage.setItem(accessKey,JSON.stringify({token:session.access_token,until:accessUntil}))}catch{}
+}
 const API="https://kukfpsqujlutlgwndplh.supabase.co";
 const PUB="sb_publishable_6KyGNqt8CGNlE8vCBdtalA_Ayhfo-Rj";
 // Use the standalone Supabase Auth SDK. No session sharing with Admin or URL callbacks.
@@ -13,9 +29,8 @@ const supabase={auth:new AuthClient({
 const CONSENT="contact_enquiry_v1_2026_11_11";
 const PROFILE_COLS="user_id,full_name,father_name,phone,email,address_line,locality,district,state_name,postal_code,work_category,work_details,employment_subtype,employer_name,department_name,designation,business_type,business_name,consent_version,consent_accepted_at";
 const root=document.getElementById("customer-portal");
-const state={user:null,profile:null,enquiries:[],phase:"login",view:"score",
- email:"",lastRecipient:"",resendAt:0,busy:false,engine:createCustomerJourney(),
- issueResult:null,selectedCategory:null,demoFixture:"demo_salaried"};
+const state={user:null,profile:null,enquiries:[],phase:"login",view:destination,
+ email:"",lastRecipient:"",resendAt:0,busy:false,selectedCategory:chosen};
 const show=(tag,text="",cls="")=>{
  const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;
 };
@@ -39,7 +54,10 @@ let resendTimer;
 function busy(yes){
  state.busy=yes;
  root.setAttribute("aria-busy",String(yes));
- for(const b of root.querySelectorAll("button:not(.cp-resend)"))b.disabled=yes;
+ for(const b of root.querySelectorAll("button:not(.cp-resend)")){
+  if(yes&&!b.disabled){b.disabled=true;b.dataset.busy="1"}
+  if(!yes&&b.dataset.busy){b.disabled=false;delete b.dataset.busy}
+ }
  if(yes)explain("");
 }
 function explain(message){feedback.textContent=message}
@@ -52,11 +70,18 @@ function fail(err,defaultText="Unable to complete this action."){
  else if(code==="auth_required"||err?.status===401)explain("Your session expired. Please sign out and sign in again.");
  else explain(defaultText);
 }
-async function request(url,method="GET",payload=null){
+async function access(){
+ if(resumedToken){
+  if(!state.user||Date.now()>=accessUntil)throw {code:"auth_required"};
+  return resumedToken;
+ }
  // Read the current in-memory session for every request, including after a token refresh.
  const {data:{session},error}=await supabase.auth.getSession();
  if(error||!state.user||!session?.access_token||session.user.id!==state.user.id)throw {code:"auth_required"};
- const headers={apikey:PUB,authorization:"Bearer "+session.access_token,
+ return session.access_token;
+}
+async function request(url,method="GET",payload=null){
+ const headers={apikey:PUB,authorization:"Bearer "+await access(),
   "content-type":"application/json",accept:"application/json"};
  if(payload!==null)headers.prefer="return=representation";
  const res=await fetch(API+url,{method,headers,cache:"no-store",
@@ -68,9 +93,8 @@ async function request(url,method="GET",payload=null){
 }
 function sessionClear(){
  state.user=null;state.profile=null;state.enquiries=[];
- state.phase="login";state.view="score";state.email="";state.lastRecipient="";state.resendAt=0;
- state.engine=createCustomerJourney();state.issueResult=null;
- state.selectedCategory=null;state.demoFixture="demo_salaried";
+ state.phase="login";state.view=destination;state.email="";state.lastRecipient="";state.resendAt=0;
+ clearReturn();resumedToken="";accessUntil=0;state.selectedCategory=chosen;
 }
 async function requestLogin(rawEmail){
  if(state.busy)return;
@@ -106,19 +130,8 @@ async function verifyCode(rawCode){
      !user.email_confirmed_at||user.email?.toLowerCase()!==email.toLowerCase()){
    throw {code:"unverified_email"};
   }
-  state.user={id:user.id,email:user.email};
-  const profiles=await request("/rest/v1/vorvan_customer_intake_profiles?user_id=eq."+
-   encodeURIComponent(user.id)+"&select="+PROFILE_COLS+"&limit=1");
-  state.profile=profiles[0]||null;
-  if(state.profile&&state.profile.user_id!==user.id)throw {code:"invalid_profile"};
-  state.email="";state.lastRecipient="";state.resendAt=0;
-  state.phase=state.profile?"dashboard":"profile";
-  draw();window.scrollTo(0,0);
-  if(state.profile){
-   busy(true);
-   try{await loadEnquiries()}
-   catch{explain("Your profile is ready. Open My enquiries and refresh to load your requests.")}
-  }
+  await enterAccount(user);
+  allowReturn(data.session);
  }catch(err){
   if(signedIn){
    sessionClear();draw();
@@ -127,22 +140,53 @@ async function verifyCode(rawCode){
   }else fail(err,"We could not verify that code. Try the latest code in your inbox.");
  }finally{busy(false)}
 }
+async function enterAccount(user){
+ state.user={id:user.id,email:user.email};
+ const profiles=await request("/rest/v1/vorvan_customer_intake_profiles?user_id=eq."+
+  encodeURIComponent(user.id)+"&select="+PROFILE_COLS+"&limit=1");
+ state.profile=profiles[0]||null;
+ if(state.profile&&state.profile.user_id!==user.id)throw {code:"invalid_profile"};
+ state.email="";state.lastRecipient="";state.resendAt=0;
+ state.phase=state.profile?"dashboard":"profile";
+ draw();window.scrollTo(0,0);
+ if(state.profile){
+  try{await loadEnquiries()}catch{explain("Open My enquiries to refresh your requests.")}
+ }
+}
+async function start(){
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(accessKey)||"null");
+  if(saved?.until>Date.now()&&saved.until<=Date.now()+600000&&typeof saved.token==="string"){
+   const {data:{user},error}=await supabase.auth.getUser(saved.token);
+   if(!error&&user?.id&&user.email_confirmed_at&&!user.is_anonymous){
+    resumedToken=saved.token;accessUntil=saved.until;
+    await enterAccount(user);return;
+   }
+  }
+ }catch{/* No valid handoff. Prompt for a new OTP. */}
+ sessionClear();draw();
+}
 async function loadEnquiries(){
  if(!state.user)return;
  const user=state.user;
  const data=await request("/rest/v1/vorvan_customer_enquiries?user_id=eq."+
-  encodeURIComponent(user.id)+"&select=id,loan_category,enquiry_topic,message,status,staff_reply,created_at,updated_at&order=created_at.desc&limit=30");
+  encodeURIComponent(user.id)+"&select=id,loan_category,enquiry_topic,loan_amount,monthly_income,employment_type,city,pin_code,message,status,staff_reply,created_at,updated_at&order=created_at.desc&limit=30");
  if(state.user===user)state.enquiries=data;
 }
 async function logout(){
  if(state.busy)return;
+ const token=resumedToken;
  sessionClear();draw();busy(true);
- try{await supabase.auth.signOut({scope:"local"});}
+ try{
+  if(token)await fetch(API+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:PUB,authorization:"Bearer "+token}});
+  else await supabase.auth.signOut({scope:"local"});
+ }catch{explain("Signed out on this page. Please close this tab.")}
  finally{busy(false)}
 }
 function loginScreen(area){
  area.classList.add("cp-auth-screen");
  const header=show("div","","cp-login-header");
+ if(chosen||destination==="guide")header.append(show("span",chosen?productLabel(chosen):"Free credit report review","cp-kicker"));
  const form=show("form","","cp-form cp-login-form");
  const submit=show("button","","cp-button");submit.type="submit";
  if(!state.email){
@@ -257,7 +301,7 @@ function profileScreen(area){
  const consent=show("input");consent.type="checkbox";consent.id="applicant-data-consent";
  consent.required=!state.profile;
  if(!state.profile){
-  const label=show("label","I agree that VORVAN PRIVATE LIMITED may store my verified email address, contact mobile number, full name, father's name, address and occupation details to manage my account and respond to my loan-information enquiries. I understand no CIBIL score or loan application is created.");
+  const label=show("label","I agree that VORVAN PRIVATE LIMITED may store my verified email address, contact mobile number, full name, father's name, address and occupation details to manage my account and respond to enquiries. Sending a loan enquiry and uploading a credit report each require separate consent.");
   label.setAttribute("for","applicant-data-consent");
   form.append(add(show("div","","cp-consent"),consent,label));
  }
@@ -306,203 +350,181 @@ function profileScreen(area){
        phone:phoneDigits,email:state.user.email,consent_version:CONSENT});
    }
    if(result.length!==1||result[0].user_id!==state.user.id)throw {code:"profile_save_failed"};
-   state.profile=result[0];state.phase="dashboard";state.view="score";
+   state.profile=result[0];state.phase="dashboard";state.view=previous.user_id?"home":destination;
    draw();window.scrollTo(0,0);explain("Applicant details saved. You can now explore the guide or send an enquiry.");
   }catch(err){fail(err,"Unable to save Applicant Details. No loan enquiry was sent.");}
   finally{busy(false)}
  });
  const actions=show("div","","cp-login-actions");
- if(state.profile)actions.append(button("Back to dashboard",()=>{state.view="score";state.phase="dashboard";draw()},"cp-link"));
+ if(state.profile)actions.append(button("Back to dashboard",()=>{state.view="home";state.phase="dashboard";draw()},"cp-link"));
  actions.append(button("Sign out",logout,"cp-link"));
  area.append(form,feedback,actions,notice("We use these details to manage your profile and respond to your enquiries. Email legal@vorvan.co.in to request a correction or deletion."));
 }
 
-function ensureDemo(){
- if(!state.profile)return;
- const demo=state.engine.snapshot();
- if(demo.score_viewed)return;
- state.engine.restart();
- const fixture=state.demoFixture; // User-selected fictional training scenario; NEVER derived from saved customer data.
- const started=state.engine.begin({mode:"fictional_browser_only",fixture_id:fixture,training_acknowledged:true});
- if(!started.ok)return;
- state.engine.verify({mode:"fictional_browser_only",demo_passcode:DEMO_PASSCODE});
- state.engine.reveal();
-}
-function scorePanel(area){
- const header=add(show("div","","cp-panel-head"),show("span","STEP 03 / CREDIT AWARENESS","cp-eyebrow"),
-  show("h3","Credit score comes before loan choices"),
-  show("p","Real CIBIL data is not connected. The score below belongs to a fictional example and does not reflect your personal financial history."));
- area.append(header);
- const scenarios=show("div","","cp-scenario-switch");
- scenarios.append(show("p","Choose a fictional training example. These scores are never calculated from your saved profile and never stored."));
- for(const [id,label] of [["demo_salaried","Example A · 662 (guide first)"],["demo_business","Example B · 748 (explore categories)"]]){
-  const item=button(label,()=>{
-   if(state.demoFixture===id)return;
-   state.demoFixture=id;state.engine.restart();state.issueResult=null;state.selectedCategory=null;
-   draw();explain("Fictional example changed. No personal credit data was accessed.");
-  },"cp-scenario-choice"+(state.demoFixture===id?" is-active":""));
-  item.setAttribute("aria-pressed",String(state.demoFixture===id));scenarios.append(item);
- }
- area.append(scenarios);
- const s=state.engine.snapshot();
- if(!s.score_viewed){
-  area.append(add(show("div","","cp-start-score"),show("span","NO CREDIT BUREAU LOOKUP","cp-kicker"),
-   show("h4","Explore the fictional score journey"),
-   show("p","See how a score, credit issues and CIBIL Guide could appear after a future authorised bureau integration.")));
-  area.append(button("Continue to fictional score →",()=>{ensureDemo();draw();
-   explain("Illustrative score displayed. No CIBIL bureau data was fetched or stored.")}));
-  return;
- }
- const score=s.fictional_profile.score; // This is independent of the authenticated customer and never stored.
- const visual=show("div","","cp-score-layout");
- visual.append(add(show("div","","cp-score-ring"),show("span","FICTIONAL SCORE"),show("strong",String(score)),
-   show("small","Example / 900 · Not a bureau score")));
- visual.append(add(show("div","","cp-score-message"),show("span","ILLUSTRATIVE CREDIT HEALTH","cp-kicker"),
-  show("h4",score>=700?"Example: Good credit band":"Example: Credit needs attention"),
-  show("p",s.fictional_profile.caption),show("p",score>=700?
-    "An illustrative 700+ score could lead to reviewing possible categories. Lenders still assess income, policy and documentation.":
-    "This invented example is below 700. Start with a learning guide, review potential reporting issues and plan improvements."),
-  show("small","No actual eligibility decision, lender offer or credit report exists.")));
- area.append(visual);
- const controls=show("div","","cp-actions");
- controls.append(button("Open CIBIL Guide →",()=>{state.view="guide";draw()}),
-  button("Explore loan categories →",()=>{state.view="loans";draw()},"cp-button cp-secondary"),
-  button("Report an issue (demo) →",()=>{state.view="issues";draw()},"cp-button cp-secondary"));
- area.append(controls);
-}
-function guidePanel(area){
- ensureDemo();
- area.append(add(show("div","","cp-panel-head"),show("span","STEP 04 / CIBIL GUIDE","cp-eyebrow"),
-  show("h3","Learn your credit improvement path"),
-  show("p","Educational explanations, issue reporting examples and a 30/60/90-day plan. No guaranteed score rise or paid service.")));
- const planGroup=show("div","","cp-guide-grid");
- for(const plan of GUIDE_PLANS){
-  const card=show("article","","cp-guide-card");
-  card.append(show("span","PREVIEW PLAN","cp-kicker"),show("h4",plan.label),
-   show("p",plan.months===3?"A focused three-month learning journey.":"A longer six-month education and review journey."),
-   show("strong","Preview only · Not for sale"));
-  card.append(button("Preview this plan",()=>{
-   const res=state.engine.selectGuide({plan_id:plan.id});
-   if(res.ok){state.view="guide";draw();explain("Guide duration selected as an educational preview. No payment or subscription created.");}
-  },"cp-button cp-secondary"));
-  planGroup.append(card);
- }
- area.append(planGroup);
- if(state.engine.snapshot().selected_guide)area.append(notice(
-  "Selected: "+state.engine.snapshot().selected_guide.label+". This selection is not charged and is not stored in your customer database."));
- area.append(show("h4","Your 90-day educational roadmap"));
- const road=show("div","","cp-roadmap");
- for(const step of ROADMAP){
-  road.append(add(show("article","","cp-roadmap-step"),show("span","DAY "+step.day,"cp-kicker"),
-   show("h5",step.title),show("p",step.action)));
- }
- area.append(road);
- area.append(button("See report issues →",()=>{state.view="issues";draw()},"cp-button cp-secondary"));
-}
-function issuesPanel(area){
- ensureDemo();
- area.append(add(show("div","","cp-panel-head"),show("span","ISSUE SUPPORT / EDUCATIONAL PREVIEW","cp-eyebrow"),
-  show("h3","Something seems wrong on your credit report?"),
-  show("p","Choose a common issue to see helpful steps. No actual bureau dispute or expert assignment is created here.")));
- const select=picker("Example report issue",ISSUES.map(x=>[x.id,x.name]));
- area.append(field("Choose an issue",select),button("Show suggested solution →",()=>{
-  const r=state.engine.reportIssue({issue_id:select.value});
-  if(r.ok){state.issueResult=r.issue;draw();explain("Educational steps only; no support case was filed.");}
+function homePanel(area){
+ const group=show("div","","cp-guide-grid");
+ const apply=add(show("article","","cp-guide-card cp-intake-tile"),
+  show("span","LOANS & CARDS","cp-kicker"),show("h3","What do you need?"),
+  show("p","Choose a product and share your requirements with our team."));
+ const select=picker("Choose a product",products);
+ select.value=state.selectedCategory||"personal";
+ apply.append(field("Product",select),button("Apply / Check Eligibility",()=>{
+  state.selectedCategory=select.value;state.view="loans";draw();
  }));
- if(state.issueResult)area.append(add(show("div","","cp-solution"),show("span","SUGGESTED NEXT STEPS","cp-kicker"),
-  show("h4",state.issueResult.name),show("p",state.issueResult.next),
-  show("p","For a real incorrect credit entry, use the concerned lender/credit bureau's verified dispute process. VORVAN does not currently provide an authorised dispute-filing service.")));
- area.append(button("Ask us an information question →",()=>{state.view="loans";draw()},"cp-button cp-secondary"));
+ const report=add(show("article","","cp-guide-card cp-intake-tile"),
+  show("span","VYN · FREE REVIEW","cp-kicker"),show("h3","Understand your credit report"),
+  show("p","Get a plain-language review of payment history, card usage and past dues. No bureau lookup."),
+  button("Upload Credit Report PDF for Free AI Review",()=>{state.view="guide";draw()}));
+ group.append(apply,report);area.append(group,notice("You can send an enquiry without uploading a report. Only lenders decide eligibility and approval."));
 }
 function loanPanel(area){
- ensureDemo();
- area.append(add(show("div","","cp-panel-head"),show("span","STEP 05 / LOAN INFORMATION ENQUIRY","cp-eyebrow"),
-  show("h3","Which loan are you exploring?"),
-  show("p","You can ask about Personal, Business, Education or Short-Term Loan. The form is a real enquiry to VORVAN, not a loan application, approval or lender referral.")));
- const demo=state.engine.snapshot();
- const educational=show("div","","cp-example-outcome");
- const sample=demo.fictional_profile;
- if(sample){
-  const low=sample.score<700;
-  educational.append(show("span","ILLUSTRATIVE CATEGORY EXPLANATION","cp-kicker"),
-   show("h4",low?"Example below 700: learning plan before offers":"Example 700+: categories can be explored"),
-   show("p",low?
-    "This fictional score indicates a learning-first path. Choose a CIBIL Guide preview; no real lender offer or personal eligibility is inferred.":
-    "The fictional 700+ example can explore category explanations. A score alone never determines lender eligibility, approval or an offer."));
-  if(low)educational.append(button("Review 3/6-month CIBIL Guide →",()=>{state.view="guide";draw()},"cp-button cp-secondary"));
-  area.append(educational);
- }
- const categoryGrid=show("div","","cp-loans");
- for(const category of CATEGORIES){
-  const isActive=state.selectedCategory===category.id;
-  const b=button(category.label+" ↗",()=>{state.selectedCategory=category.id;draw();
-   explain("Loan information category selected. Complete the secure enquiry form below.");},
-   "cp-loan-choice"+(isActive?" is-active":""));
-  let illustration=null;
-  if(state.engine.snapshot().score_viewed){
-   state.engine.viewLoans();
-   illustration=state.engine.chooseCategory({category_id:category.id});
-  }
-  const label=illustration?.ok?illustration.can_explore_demo?
-   "Illustrative category match · No real offer":"Guide / review needed · No real offer":"Informational category";
-  const box=add(show("article","","cp-loan-card"),
-   show("span",label,"cp-kicker"),show("h4",category.label),
-   show("p",category.description),b);
-  if(illustration?.ok)box.append(show("p",illustration.reason,"cp-loan-explanation"));
-  categoryGrid.append(box);
- }
- area.append(categoryGrid);
- area.append(notice("The category explanations above use fictional scores only. You may send a genuine information enquiry for any loan category; VORVAN does not decide eligibility or send it to a lender."));
- const option=picker("Loan information category",CATEGORIES.map(c=>[c.id,c.label]));
- option.value=state.selectedCategory||"personal";
- const topic=picker("Type of information request",[
-  ["loan_information","General loan information"],["eligibility_question","Eligibility information"],
-  ["report_issue","Credit report / score education"],["documents","Documentation question"],["other","Other information enquiry"]
- ]);
- const msg=show("textarea");msg.maxLength=300;msg.rows=3;
- msg.placeholder="Optional short question. Do not include PAN, Aadhaar, OTP, bank account, date of birth or salary details.";
+ area.append(add(show("div","","cp-panel-head"),show("span","MANUAL REVIEW","cp-eyebrow"),
+  show("h3","Loan & credit card enquiry"),
+  show("p","Loan & Credit Card applications are reviewed by our team and facilitated through RBI-regulated Bank & NBFC partners.")));
+ const form=show("form","","cp-form cp-enquiry-form");
+ const product=picker("Product",products);
+ product.value=state.selectedCategory||"personal";
+ const amount=input("text","Amount in rupees",10),income=input("text","Monthly income in rupees",9);
+ amount.inputMode=income.inputMode="numeric";
+ amount.pattern="[1-9][0-9]{0,9}";income.pattern="0|[1-9][0-9]{0,8}";
+ const amountField=field("Loan amount (₹)",amount);
+ const updateProduct=()=>{
+  amountField.firstElementChild.textContent=product.value==="credit_card"?"Requested card limit (₹)":"Loan amount (₹)";
+  state.selectedCategory=product.value;
+ };
+ updateProduct();product.addEventListener("change",updateProduct);
+ const work=picker("Employment type",[["salaried","Salaried"],["self_employed","Business / Self-employed"],["student","Student"],["homemaker","Homemaker"],["other","Other"]]);
+ work.value=state.profile.work_category;
+ const city=input("text","City or town",80),pin=input("text","6-digit PIN",6);
+ city.value=state.profile.locality||"";city.minLength=2;
+ pin.value=state.profile.postal_code||"";pin.inputMode="numeric";pin.pattern="[1-9][0-9]{5}";
+ for(const x of [product,amount,income,work,city,pin])x.required=true;
  const consent=show("input");consent.type="checkbox";consent.id="cp-enquiry-agree";consent.required=true;
- const label=show("label","Please contact me regarding this non-binding enquiry. I understand VORVAN has not submitted a loan application or received lender approval.");
- label.setAttribute("for","cp-enquiry-agree");
- const form=show("form","","cp-enquiry-form");
- form.append(field("Select loan category",option),field("What would you like to know?",topic),
-  field("Your question (optional, maximum 300 characters)",msg),
-  add(show("div","","cp-consent"),consent,label));
- const send=show("button","Submit loan information enquiry →","cp-button");send.type="submit";form.append(send);
- form.addEventListener("submit",async e=>{
-  e.preventDefault();if(state.busy)return;
-  const value=msg.value.trim();
-  if(!consent.checked){explain("Please acknowledge the non-binding enquiry conditions.");return;}
-  if(value.length>300||/[<>\x00-\x1f]/.test(value)||
-    /[0-9]{12}|[A-Z]{5}[0-9]{4}[A-Z]/i.test(value)){
-   explain("Please remove sensitive numbers, PAN, Aadhaar or markup from your question.");return;
-  }
+ const label=show("label","I ask VORVAN to save my enquiry and profile details, review my requirements and contact me about this product. I understand this is a non-binding enquiry. I will confirm separately before my details are sent to a lender.");
+ label.htmlFor=consent.id;
+ const send=show("button","Submit enquiry →","cp-button");send.type="submit";
+ form.append(field("Product",product),amountField,field("Monthly income (₹)",income),field("Employment type",work),
+  field("City / town",city),field("PIN code",pin),add(show("div","","cp-consent"),consent,label),send);
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();if(state.busy||!form.reportValidity()||!consent.checked)return;
+  if(city.value.trim().length<2||/[<>\x00-\x1f]/.test(city.value)){explain("Enter a valid city or town.");return;}
   busy(true);
   try{
-   const saved=await request("/rest/v1/vorvan_customer_enquiries?select=id,loan_category,enquiry_topic,status,created_at",
-    "POST",{user_id:state.user.id,loan_category:option.value,enquiry_topic:topic.value,message:value});
-   if(!Array.isArray(saved)||saved.length!==1)throw {code:"not_saved"};
+   const payload={user_id:state.user.id,loan_category:product.value,enquiry_topic:"eligibility_question",
+    loan_amount:Number(amount.value),monthly_income:Number(income.value),employment_type:work.value,
+    city:city.value.trim(),pin_code:pin.value,enquiry_consent:"manual_review_v1"};
+   const [saved]=await request("/rest/v1/vorvan_customer_enquiries?select=id,loan_category,enquiry_topic,loan_amount,city,pin_code,status,created_at",
+    "POST",payload);
+   if(!saved?.id)throw {code:"not_saved"};
    state.view="requests";state.selectedCategory=null;
-   await loadEnquiries();draw();
-   explain("Enquiry saved securely. Reference: "+saved[0].id+". VORVAN will review it manually; no loan application has been made.");
-  }catch(err){fail(err,"Unable to submit this enquiry securely. Please try again.");}
+   state.enquiries=[saved,...state.enquiries];
+   history.replaceState(null,"",location.pathname);
+   draw();window.scrollTo(0,0);
+   explain("Enquiry received. Reference "+saved.id+". Track your team review here.");
+  }catch(err){fail(err,"We could not confirm submission. Check My enquiries before trying again.");}
   finally{busy(false)}
  });
- area.append(form,notice("Your selected demo score never affects this real enquiry. Any future lender matching requires separate approvals, accurate information, and your specific consent."));
+ area.append(form,notice("This form starts a team review. The lender makes the final decision. No fee or credit report is required."));
 }
+function reviewCard(entry,expanded){
+ const box=show("details","","cp-report");box.open=expanded;
+ const review=entry.review;
+ const ai=review.source==="gemini";
+ box.append(show("summary",(ai?"Vyn AI review":"Credit guide")+" · "+new Date(entry.created_at).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})),
+  notice(ai?"AI educational guidance based on your uploaded PDF. No direct bureau pull. Check the original before acting.":"Vyn AI was unavailable. This educational checklist uses the entries we recognised in your PDF. No direct bureau pull."));
+ for(const [i,title] of ["Repayment history","Credit utilisation","Overdue & days past due (DPD)"].entries()){
+  box.append(show("h4",title),show("strong",review.facts[i]),show("p",review.explanations[i]));
+ }
+ const plan=show("ol");
+ for(const step of review.steps)plan.append(show("li",step));
+ box.append(show("h4","Your step-by-step plan"),plan,notice("Some entries may be missing or misread. No score increase or credit approval is guaranteed."),
+  button("Download my private PDF",async()=>{
+   const user=state.user;busy(true);
+   try{await downloadReport(API,PUB,await access(),user.id,entry.id,()=>state.user===user)}
+   catch{explain("Could not download your PDF. Sign in again and retry.")}
+   finally{busy(false)}
+  },"cp-button cp-secondary"));
+ return box;
+}
+function guidePanel(area){
+ area.append(add(show("div","","cp-panel-head"),show("span","CIBIL GUIDE · FREE","cp-eyebrow"),
+  show("h3","Upload Credit Report PDF for Free AI Review"),
+  show("p","Use your own text-based report from Paytm, PhonePe, OneScore or a credit bureau. Choose an unlocked PDF, up to 5 MB and 80 pages. Scans cannot be read. Never enter a PDF password here.")));
+ const quota=show("p","Checking your weekly allowance…","cp-quota");
+ const form=show("form","","cp-form cp-upload");
+ const pdf=show("input");pdf.type="file";pdf.accept="application/pdf,.pdf";pdf.required=true;
+ const consent=show("input");consent.type="checkbox";consent.id="cp-report-consent";consent.required=true;
+ const label=show("label","I am 18 or older. This is my own report. I consent to VORVAN storing the PDF and review privately and allowing its MFA-verified owner to review them. Vyn sends only predefined credit patterns to Google Gemini for educational guidance. No PDF, identity or exact financial figures are sent to Gemini.");
+ label.htmlFor=consent.id;
+ const send=show("button","Review my PDF for free →","cp-button");send.type="submit";send.disabled=true;
+ const policy=show("a","Privacy & deletion requests","cp-link");policy.href="privacy.html";policy.target="_blank";policy.rel="noopener noreferrer";
+ const history=show("div","","cp-history");
+ const progress=show("p","","cp-feedback");progress.setAttribute("role","status");
+ form.append(quota,field("Your credit report PDF",pdf),add(show("div","","cp-consent"),consent,label),policy,send,progress);
+ const user=state.user;
+ async function refresh(){
+  try{
+   const [[usage],reports]=await Promise.all([request("/rest/v1/rpc/vorvan_report_quota"),request(
+    "/rest/v1/vorvan_credit_reports?select=id,created_at,review&user_id=eq."+encodeURIComponent(user.id)+"&order=created_at.desc&limit=30")]);
+   if(!usage||!Number.isInteger(usage.used))throw Error();
+   quota.textContent=usage.used+" of 10 weekly reviews used · Resets Monday at midnight IST";
+   send.disabled=usage.used>=10;pdf.disabled=send.disabled;
+   if(send.disabled)quota.textContent+=" · Weekly limit reached";
+   history.replaceChildren();
+   if(reports.length)history.append(show("h3","Recent reviews"));
+   for(const [i,item] of reports.entries())history.append(reviewCard(item,i===0));
+  }catch{
+   send.disabled=true;quota.textContent="Could not load your allowance. Reopen CIBIL Guide or sign in again.";
+  }
+ }
+ form.addEventListener("submit",async e=>{
+  e.preventDefault();if(state.busy||send.disabled||!consent.checked)return;
+  const file=pdf.files[0];
+  if(!file||file.size>5242880||!file.size||!/\.pdf$/i.test(file.name)){
+   progress.textContent="Choose a PDF up to 5 MB.";return;
+  }
+  busy(true);send.disabled=true;delete send.dataset.busy;
+  progress.textContent="Reading your private report. Keep this page open…";
+  try{
+   const response=await fetch(API+"/functions/v1/vyn-credit-review",{method:"POST",cache:"no-store",
+    headers:{apikey:PUB,authorization:"Bearer "+await access(),"content-type":"application/pdf","x-report-consent":"pdf_review_v1"},
+    body:file,signal:AbortSignal.timeout(65000)});
+   const result=await response.json();
+   if(!response.ok||!result.id)throw {code:result.code,status:response.status};
+   pdf.value="";consent.checked=false;
+   progress.textContent=result.review.source==="gemini"?"Your free Vyn AI review is ready below.":"AI is unavailable. Your PDF-based guide is ready below.";
+   history.replaceChildren(reviewCard({...result,created_at:new Date()},true));
+  }catch(err){
+   progress.textContent=({weekly_limit:"You’ve used all 10 slots this week. Try again on Monday.",
+    invalid_pdf:"Choose a valid PDF up to 5 MB.",
+    unreadable_pdf:"No supported credit data could be read. Choose an unlocked, text-based credit report with payment history, utilisation or overdue figures.",
+    storage_failed:"The private upload failed. Check your remaining slots and contact support.",
+    auth_required:"Please sign out and sign in again.",login_required:"Sign in again to upload."
+   })[err.code]||"We could not confirm the review. Check recent reviews before trying again.";
+  }finally{await refresh();busy(false)}
+ });
+ area.append(form,history,notice("One slot is reserved when a readable upload is accepted, even if processing later fails. Use the original PDF to verify any findings."));
+ const help=show("details","","cp-report");
+ help.append(show("summary","How to check errors on your report"));
+ for(const issue of ISSUES.slice(0,4))help.append(show("h4",issue.name),show("p",issue.next));
+ for(const step of ROADMAP)help.append(show("h4","Day "+step.day+" · "+step.title),show("p",step.action));
+ area.append(help);
+ refresh();
+}
+
 function requestsPanel(area){
  area.append(add(show("div","","cp-panel-head"),show("span","YOUR ENQUIRIES","cp-eyebrow"),
-  show("h3","Track your information requests"),show("p","Your enquiries are saved in the secure database. Owner staff may update their manual review status and write a response.")));
+  show("h3","Track your enquiries"),show("p","Your enquiries are saved in the secure database. The VORVAN team will review each request and can reply here.")));
  const refresh=button("Refresh my enquiries",async()=>{
   try{await loadEnquiries();draw();explain("Enquiry statuses refreshed.");}catch(e){fail(e,"Could not refresh enquiries.");}
  },"cp-button cp-secondary");
  area.append(refresh);
- if(!state.enquiries.length){area.append(notice("No enquiries submitted yet. Select a loan category to ask for information."));return;}
+ if(!state.enquiries.length){area.append(notice("No enquiries submitted yet. Choose Loan enquiry to get started."));return;}
  const items=show("div","","cp-requests");
  for(const q of state.enquiries){
-  const category=CATEGORIES.find(x=>x.id===q.loan_category)?.label||"Loan enquiry";
+  const category=productLabel(q.loan_category)||"Loan enquiry";
   const x=add(show("article","","cp-request-card"),show("span",category+" · "+q.status.replaceAll("_"," "),"cp-kicker"),
-    show("h4",q.enquiry_topic.replaceAll("_"," ")),
+    show("h4",q.loan_amount?money(q.loan_amount)+" requested · "+q.city+" "+q.pin_code:q.enquiry_topic.replaceAll("_"," ")),
     show("p",q.message||"No additional message"),show("small","Reference: "+q.id+" · "+new Date(q.created_at).toLocaleDateString()));
   if(q.staff_reply)x.append(add(show("div","","cp-staff-response"),show("strong","VORVAN manual response"),show("p",q.staff_reply)));
   items.append(x);
@@ -516,19 +538,15 @@ function dashboard(area){
  top.append(button("Sign out",logout,"cp-button cp-secondary"));
  area.append(top);
  const nav=show("nav","","cp-tabs");nav.setAttribute("aria-label","Customer journey");
- const tabs=[["score","Score preview"],["guide","CIBIL Guide"],["issues","Credit issues"],["loans","Loan enquiry"],["requests","My enquiries"],["profile","My details"]];
+ const tabs=[["home","Dashboard"],["loans","Loan enquiry"],["guide","CIBIL Guide"],["requests","My enquiries"],["profile","My details"]];
  for(const [id,name] of tabs){
-  const x=button(name,()=>{if(!state.engine.snapshot().score_viewed&&["guide","issues","loans"].includes(id)){state.view="score";draw();explain("View the fictional score example first, then continue to CIBIL Guide or loan enquiries.");return;}state.view=id;draw()},"cp-tab"+(state.view===id?" is-active":""));
+  const x=button(name,()=>{if(!state.busy){state.view=id;if(id==="profile")state.phase="profile";draw()}},"cp-tab"+(state.view===id?" is-active":""));
   if(state.view===id)x.setAttribute("aria-current","page");nav.append(x);
  }
  area.append(nav);
  const section=show("section","","cp-journey-panel");
- if(state.view==="profile"){
-  state.phase="profile";draw();return;
- }
- if(state.view==="score")scorePanel(section);
+ if(state.view==="home")homePanel(section);
  else if(state.view==="guide")guidePanel(section);
- else if(state.view==="issues")issuesPanel(section);
  else if(state.view==="loans")loanPanel(section);
  else if(state.view==="requests")requestsPanel(section);
  area.append(section);
@@ -546,4 +564,5 @@ function draw(){
  root.append(area);
  if(state.phase==="login"&&state.email)root.querySelector('[autocomplete="one-time-code"]').focus();
 }
-draw();
+window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
+start();

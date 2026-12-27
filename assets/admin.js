@@ -15,7 +15,7 @@ const AREAS={
  payments:["Subscription & Payment (Sandbox)","Fictional three/six-month plans, simulated payment events, refunds and blocked checkout"],
  ondc:["ONDC Credit","Pre-production · Buyer app · FIS12 v2.0.0"],
  adapters:["Lender & Bureau API Mocks","Two fictional lender contracts, fixed bureau response fixtures, scoped offline adapter monitor"],
- customers:["Customer Profiles & Enquiries","Owner-only verified customer contacts and manually reviewed non-binding loan information enquiries"],
+ customers:["Customer Profiles & Enquiries","Live enquiries, applicant profiles and private credit reports"],
  readiness:["Readiness Operations (Sandbox)","Synthetic 30/60/90-day template queues, simulated role scopes and locked go-live gates"],
  support:["Support & Grievances","Issue tracking and business correspondence work queue"],
  security:["Security & Audit","Authentication controls, checks and administrative change history"],
@@ -383,9 +383,9 @@ function infoPanel(area){
  }
  if(area==="customers"){
   const notice=el("article","panel-box");
-  append(notice,el("span","status","CONFIDENTIAL CONTACT ENQUIRIES · OWNER MFA ONLY"),
+  append(notice,el("span","status","CONFIDENTIAL CUSTOMER DATA · OWNER MFA ONLY"),
    el("h2","","Applicant Profiles & Loan Enquiries"),
-   el("p","","New applicants verify their email and provide a contact mobile number. Review their details and information enquiries here. Real CIBIL, loan approval and lender integrations remain OFF."));
+   el("p","","Review incoming enquiries and respond manually. Obtain separate consent before a partner referral. Private PDFs are for report review only."));
   const mount=el("div","coa-mount","Checking owner role and loading confidential customer records…");
   container.append(notice,mount);
   const token=state.access,role=state.role;
@@ -393,7 +393,7 @@ function infoPanel(area){
    mount.textContent="Owner role with verified AAL2 MFA is required to view personal customer enquiries.";
    return container;
   }
-  import("./customer-admin-queue.js").then(mod=>{
+  import("./customer-admin-queue.js?v=20261227-intake").then(mod=>{
    if(state.area!=="customers"||state.access!==token||state.role!=="owner")return;
    const r=mod.mountCustomerOperations(mount,{role:"owner",accessToken:token});
    if(!r.ok){mount.textContent="Customer queue unavailable.";return;}
